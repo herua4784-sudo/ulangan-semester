@@ -756,12 +756,12 @@ function MapelPage() {
     { key: 'Kode', width: 90 }, { key: 'Nama', width: 240 }, { key: 'Tingkat', options: ['10', '11', '12'], width: 70 },
     { key: 'KodeGuru', label: 'Guru Pengampu', options: guru, width: 220 }, { key: 'Urut', width: 60 },
     { key: 'Rapor', label: 'Masuk rapor', options: ['Ya', 'Tidak'], width: 80, def: 'Ya' },
-    { key: 'Kelompok', label: 'Kelompok rapor', options: [{ value: '', label: '(otomatis)' }, { value: 'A', label: 'A (Umum)' }, { value: 'B', label: 'B (Umum)' }, { value: 'C', label: 'C (Peminatan)' }, { value: 'Pilihan', label: 'Pilihan' }], width: 130 },
+    { key: 'Kelompok', label: 'Kelompok rapor', options: [{ value: '', label: '(otomatis)' }, { value: 'A', label: 'A (Umum)' }, { value: 'B', label: 'B (Umum)' }, { value: 'C', label: 'C (Peminatan)' }, { value: 'Pilihan', label: 'Pilihan' }, { value: 'Mulok', label: 'Muatan Lokal' }], width: 130 },
     { key: 'NamaRapor', label: 'Nama di rapor (kosong = nama mapel)', width: 260 }, { key: 'KKM', label: 'KBM', width: 60 }
   ];
   return (
     <>
-      <div className="card hint">Satu baris = satu paket soal (mapel × tingkat). Kode harus unik, mis. MTK10, MTK11. Guru hanya bisa upload soal untuk mapel yang dia ampu.<br /><b>Rapor K13:</b> Kelompok (otomatis: PAI, PPKn, B.Ind, MTK, B.Ing = A · Seni Budaya, PJOK, Prakarya = B · Geografi, Sejarah, Sosiologi, Ekonomi = C · lainnya = Pilihan), nama mapel di rapor, dan KBM (kosong = KBM bawaan). Mapel yang tidak dicetak di rapor: isi "Tidak".</div>
+      <div className="card hint">Satu baris = satu paket soal (mapel × tingkat). Kode harus unik, mis. MTK10, MTK11. Guru hanya bisa upload soal untuk mapel yang dia ampu.<br /><b>Rapor K13:</b> Kelompok (otomatis: PAI, PPKn, B.Ind, MTK, B.Ing = A · Seni Budaya, PJOK, Prakarya = B · Geografi, Sejarah, Sosiologi, Ekonomi = C · Bahasa Arab, Bahasa Kutai, Mulok = Muatan Lokal · lainnya = Pilihan), nama mapel di rapor, dan KBM (kosong = KBM bawaan). Mapel yang tidak dicetak di rapor: isi "Tidak".</div>
       <TableEditor name="Mapel" columns={cols} />
     </>
   );
@@ -2354,7 +2354,7 @@ function UjiServerPage() {
    Guru mapel  : nilai pengetahuan, keterampilan, sikap + teks KD
    Wali kelas  : ekskul, absen, kenaikan, identitas, leger, cetak rapor
 ================================================================ */
-const KELOMPOK_LABEL = { A: 'KELOMPOK A (UMUM)', B: 'KELOMPOK B (UMUM)', C: 'KELOMPOK C (PEMINATAN AKADEMIK)', PILIHAN: 'MATA PELAJARAN PILIHAN' };
+const KELOMPOK_LABEL = { A: 'KELOMPOK A (UMUM)', B: 'KELOMPOK B (UMUM)', C: 'KELOMPOK C (PEMINATAN AKADEMIK)', PILIHAN: 'MATA PELAJARAN PILIHAN', MULOK: 'MUATAN LOKAL' };
 const predOf = (v, b = [55, 70, 85]) => { const n = parseFloat(String(v ?? '').replace(',', '.')); if (String(v ?? '').trim() === '' || isNaN(n)) return ''; return n <= b[0] ? 'D' : n <= b[1] ? 'C' : n <= b[2] ? 'B' : 'A'; };
 const predSikapOf = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); if (!n) return ''; return n <= 1 ? 'D' : n <= 2 ? 'C' : n <= 3 ? 'B' : 'A'; };
 const fmtR = v => v == null || v === '' ? '' : String(Math.round(Number(v) * 100) / 100).replace('.', ',');
@@ -2506,7 +2506,7 @@ function RaporNilaiPage({ user }) {
               {shown.map(m => (
                 <tr key={m.Kode}>
                   <td><b>{m.Nama}</b><div className="hint">{m.Kode}</div></td>
-                  <td>{m.Tingkat}</td><td>{m.Kelompok === 'PILIHAN' ? 'Pilihan' : m.Kelompok}</td>
+                  <td>{m.Tingkat}</td><td>{m.Kelompok === 'PILIHAN' ? 'Pilihan' : m.Kelompok === 'MULOK' ? 'Muatan Lokal' : m.Kelompok}</td>
                   {isAdmin && <td>{m.NamaGuru || '–'}</td>}
                   <td>{m.KKM}</td>
                   <td>{m.terisi >= m.siswa && m.siswa ? <span className="badge b-hijau">✓ {m.terisi}/{m.siswa}</span> : <span className="badge b-kuning">{m.terisi}/{m.siswa}</span>}</td>
@@ -3156,7 +3156,7 @@ function RaporDiri({ c, s, foto }) {
 
 function RaporKompetensi({ c, s }) {
   const k = c.sekolah;
-  const grup = ['A', 'B', 'C', 'PILIHAN'].map(g => ({ g, rows: c.mapel.map((m, i) => ({ m, n: s.nilai[i] })).filter(x => x.m.Kelompok === g) })).filter(x => x.rows.length);
+  const grup = ['A', 'B', 'C', 'PILIHAN', 'MULOK'].map(g => ({ g, rows: c.mapel.map((m, i) => ({ m, n: s.nilai[i] })).filter(x => x.m.Kelompok === g) })).filter(x => x.rows.length);
   const ek = s.ekskul.length ? s.ekskul : [];
   const ekRows = [...ek, ...Array(Math.max(0, 3 - ek.length)).fill(null)];
   return (
