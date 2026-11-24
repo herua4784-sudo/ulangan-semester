@@ -266,7 +266,23 @@ function badgeUjian(u) {
   if (u.lewat) return '<span class="badge b-abu">Waktu habis</span>';
   return '<span class="badge b-kuning">Siap dimulai</span>';
 }
+let pilihT = null;
+/** Selama di halaman daftar ulangan: muat ulang otomatis tiap ±1 menit (status "Siap dimulai" muncul sendiri). */
+function jadwalMuatPilih() {
+  clearTimeout(pilihT);
+  pilihT = setTimeout(async () => {
+    if (!document.getElementById('muat') || S.cur) return;
+    if (document.hidden) { jadwalMuatPilih(); return; }
+    const tok = (document.getElementById('tok') || {}).value || '';
+    try { const r = await api('siswaUjian', {}, { maxTry: 2, silent: true }); S.ujian = r.ujian; S.offset = r.serverNow - Date.now(); }
+    catch (e) { jadwalMuatPilih(); return; }
+    if (!document.getElementById('muat') || S.cur) return;
+    renderPilih();
+    const t = document.getElementById('tok'); if (t && tok) t.value = tok;
+  }, 45000 + Math.random() * 30000);
+}
 function renderPilih(pesan) {
+  jadwalMuatPilih();
   const p = S.prof;
   const bisaBaru = S.ujian.some(u => u.status === 'BELUM' && u.siap && u.bisaMulai);
   $app.innerHTML = `
