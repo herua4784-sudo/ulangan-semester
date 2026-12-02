@@ -1015,6 +1015,7 @@ function SoalPage({ user }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState('');
   const [uploadErr, setUploadErr] = useState(null);
+  const [edit, setEdit] = useState(null); // {No: {Kunci, Skor}} saat admin mengubah kunci & skor
 
   const load = () => api('getPaketList').then(setList).catch(e => notify(e.message, 'err'));
   useEffect(() => { load(); }, []);
@@ -1034,7 +1035,7 @@ function SoalPage({ user }) {
   };
   const lihat = async p => {
     setBusy(p.KodeMapel);
-    try { const d = await api('getSoal', { kodeMapel: p.KodeMapel }); setPreview({ p, ...d }); }
+    try { const d = await api('getSoal', { kodeMapel: p.KodeMapel }, { fresh: true }); setPreview({ p, ...d }); setEdit(null); }
     catch (e) { notify(e.message, 'err'); }
     finally { setBusy(''); }
   };
@@ -1046,6 +1047,28 @@ function SoalPage({ user }) {
     try { await api('setStatusPaket', { kodeMapel: p.KodeMapel, status: s, catatan }); notify('Status: ' + s); load(); setPreview(null); }
     catch (e) { notify(e.message, 'err'); }
     finally { setBusy(''); }
+  };
+
+  const mulaiEdit = () => { const e = {}; preview.soal.forEach(x => { e[x.No] = { Kunci: x.Kunci, Skor: x.Skor }; }); setEdit(e); };
+  const setE = (no, f, v) => setEdit(e => ({ ...e, [no]: { ...e[no], [f]: v } }));
+  const simpanEdit = async () => {
+    const items = preview.soal.filter(x => String(edit[x.No].Kunci) !== String(x.Kunci) || String(edit[x.No].Skor) !== String(x.Skor)).map(x => ({ No: x.No, ...edit[x.No] }));
+    if (!items.length) return notify('Tidak ada perubahan', 'err');
+    if (!confirm(`Simpan ${items.length} perubahan kunci/skor?\nNilai siswa yang sudah mengerjakan akan dihitung ulang otomatis.`)) return;
+    setBusy(preview.p.KodeMapel);
+    try {
+      const r = await api('ubahKunciSkor', { kodeMapel: preview.p.KodeMapel, items });
+      notify(`✓ ${r.diubah} perubahan tersimpan · total skor ${r.totalSkor}` + (r.dihitungUlang ? ` · nilai ${r.dihitungUlang} siswa dihitung ulang` : ''));
+      load(); await lihat(preview.p);
+    } catch (e) { notify(e.message, 'err'); }
+    finally { setBusy(''); }
+  };
+  const kunciInput = x => {
+    const v = edit[x.No].Kunci;
+    if (x.Jenis === 'PG') return <select value={v} onChange={e => setE(x.No, 'Kunci', e.target.value)}>{['A', 'B', 'C', 'D', 'E'].filter(k => x[k]).map(k => <option key={k}>{k}</option>)}</select>;
+    if (x.Jenis === 'BS') return <select value={v} onChange={e => setE(x.No, 'Kunci', e.target.value)}><option value="B">B (Benar)</option><option value="S">S (Salah)</option></select>;
+    if (x.Jenis === 'URAIAN') return <span className="hint">— (dikoreksi guru)</span>;
+    return <input value={v} onChange={e => setE(x.No, 'Kunci', e.target.value)} placeholder={x.Jenis === 'PGK' ? 'mis. A,C' : 'jawaban1|jawaban2'} />;
   };
 
   if (!list) return <div className="card muted">Memuat paket soal…</div>;
@@ -1125,7 +1148,34 @@ function SoalPage({ user }) {
             <span className={'badge ' + statusBadge(preview.p.Status)}>{preview.p.Status}</span>
             <span className="muted">{preview.soal.length} soal · {Object.entries(preview.rekap).map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
           </div>
-          {preview.soal.map(s => {
+          {isAdmin && !edit && <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 8 }}><button className="btn" onClick={mulaiEdit}>✏ Ubah kunci & skor</button></div>}
+          {edit && (
+            <div className="card" style={{ background: '#fffbeb', borderColor: '#fcd34d' }}>
+              <b>Ubah kunci & skor</b>
+              <p className="hint">Bisa untuk paket yang sudah terkunci / sudah dikerjakan. Nomor, jenis & teks soal tidak berubah; nilai siswa dihitung ulang otomatis. Total skor baru: <b>{preview.soal.reduce((a, x) => a + (parseFloat(String(edit[x.No].Skor).replace(',', '.')) || 0), 0)}</b></p>
+              <div className="tablewrap" style={{ maxHeight: '55vh' }}>
+                <table className="data">
+                  <thead><tr><th>No</th><th>Jenis</th><th>Soal</th><th>Kunci</th><th>Skor</th></tr></thead>
+                  <tbody>{preview.soal.map(x => {
+                    const ub = String(edit[x.No].Kunci) !== String(x.Kunci) || String(edit[x.No].Skor) !== String(x.Skor);
+                    return (
+                      <tr key={x.No} style={ub ? { background: '#fef3c7' } : null}>
+                        <td>{x.No}</td><td>{x.Jenis}</td>
+                        <td style={{ maxWidth: 380 }}><div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={x.Pertanyaan}>{x.Pertanyaan}</div>
+                          {(x.Jenis === 'PG' || x.Jenis === 'PGK') && <div className="hint" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{['A', 'B', 'C', 'D', 'E'].filter(k => x[k]).map(k => k + '. ' + x[k]).join('   ')}</div>}</td>
+                        <td style={{ minWidth: 130 }}>{kunciInput(x)}</td>
+                        <td style={{ width: 80 }}><input inputMode="decimal" value={edit[x.No].Skor} onChange={e => setE(x.No, 'Skor', e.target.value)} /></td>
+                      </tr>);
+                  })}</tbody>
+                </table>
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+                <button className="btn" onClick={() => setEdit(null)}>Batal</button>
+                <button className="btn primary" disabled={busy === preview.p.KodeMapel} onClick={simpanEdit}>💾 Simpan perubahan</button>
+              </div>
+            </div>
+          )}
+          {!edit && preview.soal.map(s => {
             const kunci = String(s.Kunci).split(',');
             return (
               <div className="soal" key={s.No}>
@@ -1145,7 +1195,7 @@ function SoalPage({ user }) {
               </div>
             );
           })}
-          {isAdmin && preview.p.Status !== 'Terkunci' && (
+          {!edit && isAdmin && preview.p.Status !== 'Terkunci' && (
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button className="btn danger" onClick={() => status(preview.p, 'Dikembalikan')}>Kembalikan ke guru</button>
               <button className="btn success" onClick={() => status(preview.p, 'Terkunci')}>🔒 Setujui & kunci</button>
