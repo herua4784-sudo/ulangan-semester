@@ -1903,6 +1903,7 @@ function PengaturanPage() {
           <label>Ulangi password baru<input type="password" value={pw.ulang} onChange={e => setPw({ ...pw, ulang: e.target.value })} required /></label>
           <button className="btn primary">Ganti password</button>
         </form>
+        <SemesterBaruCard onDone={() => api('getSettings', {}, { fresh: true }).then(setS)} />
         {!API_URL && (
           <div className="card">
             <h3 style={{ marginTop: 0 }}>Server</h3>
@@ -1911,6 +1912,61 @@ function PengaturanPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ---------------- Pergantian semester ---------------- */
+function SemesterBaruCard({ onDone }) {
+  const { notify } = useContext(Ctx);
+  const [info, setInfo] = useState(null);
+  const [o, setO] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [hasil, setHasil] = useState(null);
+  const muat = () => api('semesterInfo', {}, { fresh: true }).then(i => {
+    setInfo(i);
+    const genapKe = !/genap/i.test(i.semester || '');
+    const th = String(i.tahun_pelajaran || '');
+    const m = th.match(/^(\d{4})\/(\d{4})$/);
+    const thBaru = genapKe ? th : (m ? (Number(m[1]) + 1) + '/' + (Number(m[2]) + 1) : th);
+    setO({ semester: genapKe ? 'Genap' : 'Ganjil', tahun_pelajaran: thBaru, nama_ujian: 'ULANGAN SEMESTER ' + (genapKe ? 'GENAP' : 'GANJIL'), naikKelas: !genapKe, konfirmasi: '' });
+  }).catch(e => notify(e.message, 'err'));
+  useEffect(() => { muat(); }, []);
+  if (!info || !o) return <div className="card muted">Memuat data semester…</div>;
+  const j = info.jumlah || {};
+  const jalan = async () => {
+    if (!confirm('Mulai semester baru sekarang?\n\nData ulangan & rapor ' + info.semester + ' ' + info.tahun_pelajaran + ' akan diarsipkan lalu dikosongkan.')) return;
+    setBusy(true);
+    try {
+      const r = await api('semesterBaru', { opsi: o }, { maxTry: 1 });
+      setHasil(r); notify('✓ Semester ' + r.semester + ' ' + r.tahun_pelajaran + ' siap dipakai'); onDone && onDone(); muat();
+    } catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const ganjil = o.semester === 'Ganjil';
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>🔄 Mulai semester baru</h3>
+      <p className="hint" style={{ marginTop: 0 }}>Sekarang: <b>{info.semester} {info.tahun_pelajaran}</b> · {j.Paket || 0} paket soal, {j.Jadwal || 0} jadwal, {j.Hasil || 0} hasil ulangan, {j.NilaiRapor || 0} nilai rapor.</p>
+      <div className="hint" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+        <b>Diarsipkan lalu dikosongkan:</b> bank soal, jadwal, hasil & koreksi ulangan, nilai rapor, KD rapor, isian wali kelas. Kunci nilai & rapor dibuka.<br />
+        <b>Tetap:</b> data siswa & akun, guru, mapel, ruang, foto, identitas siswa, pengaturan sekolah.
+      </div>
+      <div className="row">
+        <label style={{ flex: 1 }}>Semester baru<select value={o.semester} onChange={e => setO({ ...o, semester: e.target.value, naikKelas: e.target.value === 'Ganjil' ? o.naikKelas : false, nama_ujian: 'ULANGAN SEMESTER ' + e.target.value.toUpperCase() })}><option>Ganjil</option><option>Genap</option></select></label>
+        <label style={{ flex: 1 }}>Tahun pelajaran<input value={o.tahun_pelajaran} onChange={e => setO({ ...o, tahun_pelajaran: e.target.value })} placeholder="2026/2027" /></label>
+      </div>
+      <label>Nama ulangan<input value={o.nama_ujian} onChange={e => setO({ ...o, nama_ujian: e.target.value })} /></label>
+      {ganjil && <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><input type="checkbox" style={{ width: 'auto', marginTop: 3 }} checked={o.naikKelas} onChange={e => setO({ ...o, naikKelas: e.target.checked })} />
+        <span>Naikkan kelas siswa (10→11, 11→12; kelas 12 dinonaktifkan sebagai lulusan). Siswa kelas 10 baru ditambahkan lewat Data Siswa.</span></label>}
+      <label>Ketik <b>SEMESTER BARU</b> untuk konfirmasi<input value={o.konfirmasi} onChange={e => setO({ ...o, konfirmasi: e.target.value })} /></label>
+      {info.sedangUjian && <p className="hint" style={{ color: '#b91c1c' }}>Masih ada siswa yang sedang mengerjakan ulangan. Tunggu sampai selesai.</p>}
+      <button className="btn danger" disabled={busy || info.sedangUjian || o.konfirmasi.trim().toUpperCase() !== 'SEMESTER BARU'} onClick={jalan}>{busy ? 'Memproses… (±1 menit)' : '🔄 Arsipkan & mulai semester baru'}</button>
+      {hasil && <p className="hint" style={{ color: '#15803d' }}>✓ Selesai.{hasil.naik || hasil.lulus ? ' ' + hasil.naik + ' siswa naik kelas, ' + hasil.lulus + ' lulus.' : ''} Arsip tersimpan di Google Drive Anda.</p>}
+      {(info.arsip || []).length > 0 && <div style={{ marginTop: 10 }}>
+        <div className="hint"><b>Arsip semester lalu</b> (salinan utuh, hanya untuk dibuka/dicetak ulang):</div>
+        {info.arsip.map((a, i) => <div key={i} className="hint">{a.label} · {a.waktu.slice(0, 10)} — <a href={a.data} target="_blank" rel="noopener">Data & nilai</a> · <a href={a.soal} target="_blank" rel="noopener">Bank soal</a></div>)}
+      </div>}
     </div>
   );
 }
