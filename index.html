@@ -1027,7 +1027,7 @@ function SoalPage({ user }) {
       if (!confirm(`Upload ${rows.length} soal untuk ${p.NamaMapel} kelas ${p.Tingkat}?\nSoal lama pada paket ini akan diganti.`)) return;
       setBusy(p.KodeMapel);
       const r = await api('uploadSoal', { kodeMapel: p.KodeMapel, rows });
-      notify(`✓ ${r.jumlah} soal tersimpan (total skor ${r.totalSkor})`);
+      notify(`✓ ${r.jumlah} soal tersimpan (total skor ${r.totalSkor})` + (r.dihitungUlang ? ` · nilai ${r.dihitungUlang} siswa dihitung ulang otomatis` : ''));
       load();
     } catch (e) { setUploadErr({ mapel: p.NamaMapel + ' ' + p.Tingkat, msg: e.message }); }
     finally { setBusy(''); }
