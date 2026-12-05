@@ -887,6 +887,7 @@ function JadwalPage() {
 
   const ke = jamKe(slots);
 
+  if (view === 'cetakSus') return <CetakSusulan sus={sus} mapel={mapel} st={st} setSt={setSt} onBack={() => setView('edit')} />;
   if (view === 'cetak') {
     const tanggal = [...new Set(slots.map(s => s.Tanggal))];
     return (
@@ -1003,13 +1004,60 @@ function JadwalPage() {
         })}
       </div>
       {masalah.length > 0 && <div className="card" style={{ marginTop: 16 }}><b>Periksa:</b><ul style={{ margin: '6px 0 0' }}>{masalah.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
-      <SusulanCard sus={sus} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} />
+      <SusulanCard sus={sus} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} onCetak={() => setView('cetakSus')} />
     </>
   );
 }
 
 /* ---------------- Ulangan susulan ---------------- */
-function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
+function CetakSusulan({ sus, mapel, st, setSt, onBack }) {
+  const { notify } = useContext(Ctx);
+  const [siswa, setSiswa] = useState(null);
+  useEffect(() => { api('getTable', { name: 'Siswa' }).then(r => setSiswa(r.rows)).catch(e => notify(e.message, 'err')); }, []);
+  if (!siswa) return <div className="card muted">Memuat…</div>;
+  const nm = Object.fromEntries(siswa.map(x => [x.NoPeserta, x]));
+  const mp = Object.fromEntries(mapel.map(m => [m.Kode, m]));
+  const rows = [...sus].sort((a, b) => (a.Tanggal + a.JamMulai + a.Tingkat).localeCompare(b.Tanggal + b.JamMulai + b.Tingkat));
+  const tglTtd = st.tgl_ttd_susulan || '';
+  return (
+    <>
+      <div className="card no-print row">
+        <button className="btn" onClick={onBack}>← Kembali</button>
+        <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Tanggal tanda tangan
+          <input type="date" value={tglTtd} style={{ width: 160, marginTop: 0 }}
+            onChange={e => { const v = e.target.value; setSt({ ...st, tgl_ttd_susulan: v }); api('saveSettings', { settings: { tgl_ttd_susulan: v } }).catch(err => notify(err.message, 'err')); }} />
+        </label>
+        <button className="btn primary" onClick={() => window.print()} disabled={!rows.length}>🖨 Cetak jadwal susulan</button>
+      </div>
+      {!rows.length ? <div className="card">Belum ada ulangan susulan.</div> : <div className="page">
+        <Kop s={st} />
+        <p className="judul-cetak">JADWAL ULANGAN SUSULAN</p>
+        <p className="sub-cetak">{st.nama_ujian} TAHUN PELAJARAN {st.tahun_pelajaran}</p>
+        <table className="dh">
+          <thead><tr><th style={{ width: '8mm' }}>No</th><th style={{ width: '34mm' }}>Hari / Tanggal</th><th style={{ width: '24mm' }}>Waktu</th><th style={{ width: '34mm' }}>Mata Pelajaran</th><th style={{ width: '11mm' }}>Kelas</th><th style={{ width: '22mm' }}>Ruang</th><th>Peserta</th></tr></thead>
+          <tbody>{rows.map((j, i) => {
+            const ps = j.Peserta.split(/[\s,;]+/).filter(Boolean).map(n => nm[n]).filter(Boolean).sort((a, b) => a.NoPeserta.localeCompare(b.NoPeserta));
+            return (
+              <tr key={j.ID} style={{ verticalAlign: 'top' }}>
+                <td style={{ textAlign: 'center' }}>{i + 1}</td>
+                <td>{fmtTanggal(j.Tanggal)}</td>
+                <td style={{ textAlign: 'center' }}>{j.JamMulai} – {j.JamSelesai}<div style={{ fontSize: '8pt' }}>({j.Durasi} menit)</div></td>
+                <td>{(mp[j.KodeMapel] || {}).Nama || j.KodeMapel}</td>
+                <td style={{ textAlign: 'center' }}>{ROMAWI[j.Tingkat] || j.Tingkat}</td>
+                <td>{j.Ruang || '–'}</td>
+                <td style={{ fontSize: '9pt' }}>{ps.map((x, k) => <div key={x.NoPeserta}>{k + 1}. {x.Nama} <span style={{ color: '#555' }}>({x.NoPeserta})</span></div>)}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+        <p style={{ fontSize: '9pt' }}>Waktu dalam WITA. Peserta hadir 15 menit sebelum ulangan dimulai, membawa kartu peserta, dan login memakai username & password yang sama seperti ulangan utama.</p>
+        <div className="dh-foot"><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Ketua Panitia {st.nama_ujian ? kapital(String(st.nama_ujian).toLowerCase().replace(/\s+(ganjil|genap)$/, '')) : 'Ulangan Semester'},<div className="sp" /><b><u>{st.ketua_panitia || '.......................................'}</u></b><br />NIP. {st.nip_ketua_panitia || '-'}</div></div>
+      </div>}
+    </>
+  );
+}
+
+function SusulanCard({ sus, mapel, ruang, dirty, onChange, onCetak }) {
   const { notify } = useContext(Ctx);
   const [f, setF] = useState(null);
   const [calon, setCalon] = useState(null);
@@ -1047,7 +1095,7 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h3 style={{ margin: 0 }}>📌 Ulangan susulan</h3>
-        {!f && <button className="btn primary" onClick={() => setF({ kodeMapel: '', tanggal: '', jamMulai: '', jamSelesai: '', durasi: '', ruang: '', peserta: [] })}>＋ Buat ulangan susulan</button>}
+        {!f && <div className="row">{sus.length > 0 && <button className="btn" onClick={onCetak}>🖨 Cetak jadwal susulan</button>}<button className="btn primary" onClick={() => setF({ kodeMapel: '', tanggal: '', jamMulai: '', jamSelesai: '', durasi: '', ruang: '', peserta: [] })}>＋ Buat ulangan susulan</button></div>}
       </div>
       <p className="hint">Untuk siswa yang tidak hadir saat jadwal utama. Hanya siswa yang dipilih yang melihat ulangan ini di aplikasinya. Soal, token, dan pengawasan sama seperti biasa, dan nilainya otomatis masuk ke Nilai & Koreksi mapel tersebut.</p>
       {f && <div id="form-susulan" style={{ border: '1px solid ' + (f.id ? '#93c5fd' : '#e2e8f0'), background: f.id ? '#f8fbff' : undefined, borderRadius: 8, padding: 12, marginBottom: 12 }}>
