@@ -2116,6 +2116,94 @@ function SemesterBaruCard({ onDone }) {
   );
 }
 
+/* ---------------- Daftar siswa remedial ---------------- */
+function RemedialPage() {
+  const { notify } = useContext(Ctx);
+  const [d, setD] = useState(null);
+  const [kls, setKls] = useState('');
+  const [kode, setKode] = useState('');
+  const [kkm, setKkm] = useState({});
+  const [absen, setAbsen] = useState(false);
+  const [tglTtd, setTglTtd] = useState('');
+  useEffect(() => { api('remedialData', {}, { fresh: true }).then(setD).catch(e => notify(e.message, 'err')); }, []);
+  if (!d) return <div className="card muted">Memuat nilai…</div>;
+  const s = d.settings;
+  if (!d.mapel.length) return <div className="card">Belum ada mapel yang punya soal/nilai ulangan.</div>;
+  const kelasAda = TK.filter(t => d.mapel.some(m => m.tingkat === t));
+  const pilihan = d.mapel.filter(m => !kls || m.tingkat === kls);
+  const dipilih = pilihan.filter(m => !kode || m.kode === kode);
+  const kkmOf = m => Number(kkm[m.kode] != null && kkm[m.kode] !== '' ? kkm[m.kode] : m.kkm);
+  const lembar = dipilih.map(m => {
+    const k = kkmOf(m);
+    const ikut = m.siswa.filter(x => x.nilai != null && x.nilai < k);
+    const tdk = absen ? m.siswa.filter(x => x.nilai == null) : [];
+    const ikutAll = m.siswa.filter(x => x.nilai != null);
+    return { m, k, rows: [...ikut, ...tdk], nRem: ikut.length, nAbsen: tdk.length, nIkut: ikutAll.length, belum: ikutAll.some(x => x.belum > 0) };
+  });
+  const adaIsi = lembar.filter(l => l.rows.length);
+  const fmt = v => v == null ? '–' : String(Math.round(v * 10) / 10).replace('.', ',');
+  return (
+    <>
+      <div className="card no-print">
+        <div className="row">
+          <select value={kls} onChange={e => { setKls(e.target.value); setKode(''); }} style={{ width: 150 }}>
+            <option value="">Semua kelas</option>{kelasAda.map(t => <option key={t} value={t}>Kelas {ROMAWI[t]}</option>)}
+          </select>
+          <select value={kode} onChange={e => setKode(e.target.value)} style={{ width: 260 }}>
+            <option value="">Semua mata pelajaran</option>
+            {pilihan.map(m => <option key={m.kode} value={m.kode}>{m.nama} — {ROMAWI[m.tingkat]}</option>)}
+          </select>
+          {kode && <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>KKM<input type="number" min="0" max="100" style={{ width: 80, marginTop: 0 }} value={kkm[kode] != null ? kkm[kode] : (d.mapel.find(m => m.kode === kode) || {}).kkm} onChange={e => setKkm({ ...kkm, [kode]: e.target.value })} /></label>}
+          <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={absen} onChange={e => setAbsen(e.target.checked)} /> Sertakan siswa yang tidak ikut ulangan</label>
+          <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Tgl. tanda tangan<input type="date" value={tglTtd} onChange={e => setTglTtd(e.target.value)} style={{ width: 160, marginTop: 0 }} /></label>
+          <button className="btn primary" onClick={() => window.print()} disabled={!adaIsi.length}>🖨 Cetak {adaIsi.length} lembar</button>
+        </div>
+        <p className="hint" style={{ marginBottom: 0 }}>Siswa remedial = nilai ulangan <b>di bawah KKM</b>. KKM diambil dari kolom KKM di menu Mapel; jika kosong memakai KBM bawaan di Pengaturan Rapor ({s.rapor_kkm || 75}). Satu lembar per mata pelajaran; mapel tanpa siswa remedial tidak dicetak.</p>
+        {lembar.length > 1 && <div className="hint" style={{ marginTop: 8 }}>{lembar.map(l => <span key={l.m.kode} style={{ display: 'inline-block', marginRight: 14 }}>{l.m.nama} {ROMAWI[l.m.tingkat]}: <b style={{ color: l.nRem ? 'var(--merah)' : 'var(--hijau)' }}>{l.nRem}</b>{l.nAbsen ? ' + ' + l.nAbsen + ' tdk ikut' : ''}</span>)}</div>}
+      </div>
+      {!adaIsi.length && <div className="card">Tidak ada siswa remedial untuk pilihan ini. 🎉</div>}
+      {adaIsi.map(({ m, k, rows, nRem, nAbsen, nIkut, belum }) => (
+        <div className="page" key={m.kode}>
+          <Kop s={s} />
+          <p className="judul-cetak">DAFTAR SISWA REMEDIAL</p>
+          <p className="sub-cetak">{s.nama_ujian} TAHUN PELAJARAN {s.tahun_pelajaran}</p>
+          <table className="info-cetak"><tbody>
+            <tr><td>Mata Pelajaran</td><td>: <b>{m.nama}</b></td><td style={{ paddingLeft: '12mm' }}>KKM</td><td>: <b>{k}</b></td></tr>
+            <tr><td>Kelas</td><td>: {ROMAWI[m.tingkat] || m.tingkat}</td><td style={{ paddingLeft: '12mm' }}>Guru</td><td>: {m.guru || '-'}</td></tr>
+          </tbody></table>
+          <table className="dh">
+            <thead>
+              <tr><th style={{ width: '8mm' }} rowSpan="2">No</th><th style={{ width: '20mm' }} rowSpan="2">No. Peserta</th><th rowSpan="2">Nama Siswa</th><th style={{ width: '11mm' }} rowSpan="2">Kelas</th><th style={{ width: '16mm' }} rowSpan="2">Nilai Ulangan</th><th colSpan="2">Remedial</th><th style={{ width: '22mm' }} rowSpan="2">Ket.</th></tr>
+              <tr><th style={{ width: '16mm' }}>Nilai</th><th style={{ width: '18mm' }}>Paraf</th></tr>
+            </thead>
+            <tbody>{rows.map((x, i) => (
+              <tr key={x.no}>
+                <td style={{ textAlign: 'center' }}>{i + 1}</td>
+                <td style={{ textAlign: 'center' }}>{x.no}</td>
+                <td>{x.nama}</td>
+                <td style={{ textAlign: 'center' }}>{x.kelas || ROMAWI[m.tingkat]}</td>
+                <td style={{ textAlign: 'center' }}>{fmt(x.nilai)}{x.belum ? '*' : ''}</td>
+                <td></td><td></td>
+                <td style={{ fontSize: '8.5pt' }}>{x.nilai == null ? 'Tidak ikut ulangan' : ''}</td>
+              </tr>))}
+            </tbody>
+          </table>
+          <table className="info-cetak" style={{ marginTop: '3mm' }}><tbody>
+            <tr><td>Jumlah siswa ikut ulangan</td><td>: {nIkut} orang</td></tr>
+            <tr><td>Jumlah siswa di bawah KKM</td><td>: <b>{nRem}</b> orang</td></tr>
+            {nAbsen > 0 && <tr><td>Siswa tidak ikut ulangan</td><td>: {nAbsen} orang (ikut susulan/remedial)</td></tr>}
+          </tbody></table>
+          {belum && <div className="hint" style={{ color: '#000', fontSize: '8.5pt' }}>* Nilai sementara: soal uraian belum selesai dikoreksi.</div>}
+          <div className="dh-foot" style={{ marginTop: '6mm' }}>
+            <div style={{ textAlign: 'center', minWidth: '65mm' }}>Mengetahui,<br />Kepala Sekolah,<div className="sp" /><b><u>{s.kepala_sekolah}</u></b><br />NIP. {s.nip_kepsek || '-'}</div>
+            <div style={{ textAlign: 'center', minWidth: '65mm' }}>{s.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Guru Mata Pelajaran,<div className="sp" /><b><u>{m.guru || '.......................................'}</u></b><br />NIP. {m.nip || '-'}</div>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /* ---------------- Nilai & Koreksi (Tahap 4) ---------------- */
 const fmtN = x => x == null || x === '' ? '–' : String(Math.round(Number(x) * 10) / 10).replace('.', ',');
 
@@ -3485,13 +3573,13 @@ const MENU = {
     ['sec', 'Data Master'], ['siswa', '👨‍🎓 Peserta'], ['foto', '📷 Foto Peserta'], ['guru', '👩‍🏫 Guru'], ['mapel', '📚 Mapel & Pengampu'], ['ruang', '🚪 Ruang'], ['jadwal', '🗓 Jadwal'],
     ['sec', 'Ujian'], ['monitor', '📡 Monitoring'], ['nilai', '📊 Nilai & Koreksi'],
     ['sec', 'Soal'], ['soal', '📝 Bank Soal'],
-    ['sec', 'Cetak'], ['kartu', '🪪 Kartu Peserta'], ['meja', '🪑 Kartu Meja'], ['denah', '🗺 Denah Meja'], ['kguru', '🔑 Kartu Login Guru'], ['hadir', '✍ Daftar Hadir'], ['ba', '📄 Berita Acara'],
+    ['sec', 'Cetak'], ['kartu', '🪪 Kartu Peserta'], ['meja', '🪑 Kartu Meja'], ['denah', '🗺 Denah Meja'], ['kguru', '🔑 Kartu Login Guru'], ['hadir', '✍ Daftar Hadir'], ['ba', '📄 Berita Acara'], ['remedial', '📋 Daftar Remedial'],
     ['sec', 'Rapor K13'], ['rnilai', '📒 Nilai Rapor'], ['rwali', '🎓 Wali Kelas & Cetak Rapor'], ['rpeng', '⚙ Pengaturan Rapor'],
     ['sec', 'Sistem'], ['uji', '🚦 Uji Server'], ['pengaturan', '⚙ Pengaturan']
   ],
-  guru: [['sec', 'Guru'], ['soal', '📝 Soal Saya'], ['nilai', '📊 Nilai & Koreksi'], ['sec', 'Pengawas'], ['monitor', '📡 Monitoring'], ['sec', 'Rapor K13'], ['rnilai', '📒 Nilai Rapor'], ['rwali', '🎓 Wali Kelas & Cetak Rapor']]
+  guru: [['sec', 'Guru'], ['soal', '📝 Soal Saya'], ['nilai', '📊 Nilai & Koreksi'], ['remedial', '📋 Daftar Remedial'], ['sec', 'Pengawas'], ['monitor', '📡 Monitoring'], ['sec', 'Rapor K13'], ['rnilai', '📒 Nilai Rapor'], ['rwali', '🎓 Wali Kelas & Cetak Rapor']]
 };
-const TITLE = { dashboard: 'Dashboard', siswa: 'Data Peserta', foto: 'Foto Peserta', guru: 'Data Guru', mapel: 'Mapel & Guru Pengampu', ruang: 'Ruang Ulangan', jadwal: 'Jadwal Ulangan', soal: 'Bank Soal', kartu: 'Cetak Kartu Peserta', meja: 'Cetak Kartu Meja', denah: 'Cetak Denah Meja', kguru: 'Cetak Kartu Login Guru', hadir: 'Cetak Daftar Hadir', ba: 'Cetak Berita Acara', pengaturan: 'Pengaturan', uji: 'Uji Server (Simulasi Serentak)', monitor: 'Monitoring Ujian', nilai: 'Nilai & Koreksi', rnilai: 'Nilai Rapor K13', rwali: 'Wali Kelas & Cetak Rapor', rpeng: 'Pengaturan Rapor' };
+const TITLE = { dashboard: 'Dashboard', siswa: 'Data Peserta', foto: 'Foto Peserta', guru: 'Data Guru', mapel: 'Mapel & Guru Pengampu', ruang: 'Ruang Ulangan', jadwal: 'Jadwal Ulangan', soal: 'Bank Soal', kartu: 'Cetak Kartu Peserta', meja: 'Cetak Kartu Meja', denah: 'Cetak Denah Meja', kguru: 'Cetak Kartu Login Guru', hadir: 'Cetak Daftar Hadir', ba: 'Cetak Berita Acara', pengaturan: 'Pengaturan', uji: 'Uji Server (Simulasi Serentak)', monitor: 'Monitoring Ujian', nilai: 'Nilai & Koreksi', remedial: 'Cetak Daftar Siswa Remedial', rnilai: 'Nilai Rapor K13', rwali: 'Wali Kelas & Cetak Rapor', rpeng: 'Pengaturan Rapor' };
 
 function App() {
   const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem('us_user')); } catch (e) { return null; } });
@@ -3527,7 +3615,7 @@ function App() {
 
   const pages = {
     dashboard: <Dashboard go={go} />, siswa: <SiswaPage />, foto: <FotoPage />, guru: <GuruPage />, mapel: <MapelPage />, ruang: <RuangPage />,
-    jadwal: <JadwalPage />, soal: <SoalPage user={user} />, kartu: <KartuPage />, meja: <KartuMejaPage />, denah: <DenahPage />, kguru: <KartuGuruPage />, hadir: <DaftarHadirPage awal="hadir" />, ba: <DaftarHadirPage awal="ba" />, pengaturan: <PengaturanPage />, uji: <UjiServerPage />, monitor: <MonitorPage user={user} />, nilai: <NilaiPage user={user} />,
+    jadwal: <JadwalPage />, soal: <SoalPage user={user} />, kartu: <KartuPage />, meja: <KartuMejaPage />, denah: <DenahPage />, kguru: <KartuGuruPage />, hadir: <DaftarHadirPage awal="hadir" />, ba: <DaftarHadirPage awal="ba" />, pengaturan: <PengaturanPage />, uji: <UjiServerPage />, monitor: <MonitorPage user={user} />, nilai: <NilaiPage user={user} />, remedial: <RemedialPage />,
     rnilai: <RaporNilaiPage user={user} />, rwali: <RaporWaliPage user={user} />, rpeng: <RaporAdminPage go={go} />
   };
   const menu = MENU[user.peran].filter(m => m[0] !== 'rwali' || user.peran === 'admin' || user.wali);
