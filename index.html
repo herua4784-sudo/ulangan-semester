@@ -1015,20 +1015,25 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
   const [calon, setCalon] = useState(null);
   const [busy, setBusy] = useState(false);
   const namaMapel = Object.fromEntries(mapel.map(m => [m.Kode, m.Nama + ' (' + (ROMAWI[m.Tingkat] || m.Tingkat) + ')']));
-  const pilihMapel = async kode => {
-    setF(x => ({ ...x, kodeMapel: kode, peserta: [] })); setCalon(null);
+  const pilihMapel = async (kode, tetap) => {
+    setF(x => ({ ...x, kodeMapel: kode, peserta: tetap || [] })); setCalon(null);
     if (!kode) return;
     try {
       const c = await api('susulanCalon', { kodeMapel: kode }, { fresh: true });
       setCalon(c);
-      setF(x => ({ ...x, peserta: c.filter(s => s.status === 'TIDAK HADIR' && !s.susulan).map(s => s.no) }));
+      if (!tetap) setF(x => ({ ...x, peserta: c.filter(s => s.status === 'TIDAK HADIR' && (!s.susulan || (x.id && s.susulanId === x.id))).map(s => s.no) }));
     } catch (e) { notify(e.message, 'err'); }
+  };
+  const edit = j => {
+    setF({ id: j.ID, kodeMapel: j.KodeMapel, tanggal: j.Tanggal, jamMulai: j.JamMulai, jamSelesai: j.JamSelesai, durasi: j.Durasi, ruang: j.Ruang || '', peserta: [] });
+    pilihMapel(j.KodeMapel, j.Peserta.split(/[\s,;]+/).filter(Boolean));
+    setTimeout(() => { const el = document.getElementById('form-susulan'); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   };
   const toggle = no => setF(x => ({ ...x, peserta: x.peserta.includes(no) ? x.peserta.filter(n => n !== no) : [...x.peserta, no] }));
   const simpan = async () => {
     if (dirty) return notify('Simpan dulu perubahan jadwal utama di atas', 'err');
     setBusy(true);
-    try { const r = await api('buatSusulan', { opsi: f }, { maxTry: 1 }); notify('✓ Ulangan susulan dibuat (' + r.ID + ')'); setF(null); setCalon(null); onChange(); }
+    try { const r = await api(f.id ? 'ubahSusulan' : 'buatSusulan', { id: f.id, opsi: f }, { maxTry: 1 }); notify(f.id ? '✓ Ulangan susulan diperbarui' : '✓ Ulangan susulan dibuat (' + r.ID + ')'); setF(null); setCalon(null); onChange(); }
     catch (e) { notify(e.message, 'err'); }
     setBusy(false);
   };
@@ -1045,7 +1050,8 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
         {!f && <button className="btn primary" onClick={() => setF({ kodeMapel: '', tanggal: '', jamMulai: '', jamSelesai: '', durasi: '', ruang: '', peserta: [] })}>＋ Buat ulangan susulan</button>}
       </div>
       <p className="hint">Untuk siswa yang tidak hadir saat jadwal utama. Hanya siswa yang dipilih yang melihat ulangan ini di aplikasinya. Soal, token, dan pengawasan sama seperti biasa, dan nilainya otomatis masuk ke Nilai & Koreksi mapel tersebut.</p>
-      {f && <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+      {f && <div id="form-susulan" style={{ border: '1px solid ' + (f.id ? '#93c5fd' : '#e2e8f0'), background: f.id ? '#f8fbff' : undefined, borderRadius: 8, padding: 12, marginBottom: 12 }}>
+        {f.id && <div style={{ fontWeight: 600, marginBottom: 8 }}>✏ Ubah ulangan susulan</div>}
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <label style={{ margin: 0, flex: '2 1 220px' }}>Mata pelajaran<select value={f.kodeMapel} onChange={e => pilihMapel(e.target.value)}>
             <option value="">— pilih —</option>
@@ -1059,20 +1065,21 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
         </div>
         {f.kodeMapel && !calon && <p className="muted">Memuat daftar siswa…</p>}
         {calon && <>
-          <p className="hint" style={{ margin: '10px 0 6px' }}>Pilih siswa ({f.peserta.length} dipilih). Siswa yang tidak hadir sudah tercentang otomatis.</p>
+          <p className="hint" style={{ margin: '10px 0 6px' }}>Pilih siswa ({f.peserta.length} dipilih).{f.id ? ' Siswa yang sudah mulai mengerjakan susulan ini tidak bisa dikeluarkan.' : ' Siswa yang tidak hadir sudah tercentang otomatis.'}</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 4, maxHeight: 320, overflow: 'auto' }}>
             {calon.map(c => {
-              const sel = c.status === 'SELESAI';
-              const [lbl, warna] = ST[c.status] || ['Belum selesai', 'var(--kuning)'];
+              const diSini = f.id && c.mulaiDi === f.id;
+              const sel = diSini || c.status === 'SELESAI';
+              const [lbl, warna] = diSini ? ['Sudah mengerjakan susulan ini', 'var(--hijau)'] : (ST[c.status] || ['Belum selesai', 'var(--kuning)']);
               return <label key={c.no} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, opacity: sel ? .5 : 1, fontWeight: 400 }}>
                 <input type="checkbox" style={{ width: 'auto' }} disabled={sel} checked={f.peserta.includes(c.no)} onChange={() => toggle(c.no)} />
-                <span>{c.nama} <span className="hint" style={{ color: warna }}>· {lbl}{c.susulan ? ' · sudah dijadwalkan susulan ' + c.susulan : ''}</span></span>
+                <span>{c.nama} <span className="hint" style={{ color: warna }}>· {lbl}{c.susulan && c.susulanId !== f.id ? ' · sudah dijadwalkan susulan ' + c.susulan : ''}</span></span>
               </label>;
             })}
           </div>
         </>}
         <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn primary" disabled={busy || !f.kodeMapel || !f.peserta.length} onClick={simpan}>{busy ? 'Menyimpan…' : '💾 Simpan ulangan susulan'}</button>
+          <button className="btn primary" disabled={busy || !f.kodeMapel || !f.peserta.length} onClick={simpan}>{busy ? 'Menyimpan…' : f.id ? '💾 Simpan perubahan' : '💾 Simpan ulangan susulan'}</button>
           <button className="btn" onClick={() => { setF(null); setCalon(null); }}>Batal</button>
         </div>
       </div>}
@@ -1083,7 +1090,7 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange }) {
             <td>{fmtTanggal(j.Tanggal)}</td><td>{j.JamMulai}–{j.JamSelesai}<div className="hint">{j.Durasi} menit</div></td>
             <td>{namaMapel[j.KodeMapel] || j.KodeMapel}</td><td>{j.Ruang || '–'}</td>
             <td>{j.Peserta.split(/[\s,;]+/).filter(Boolean).length} siswa</td>
-            <td><button className="btn sm danger" onClick={() => hapus(j)}>🗑</button></td>
+            <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => edit(j)} disabled={!!f}>✏ Edit</button> <button className="btn sm danger" onClick={() => hapus(j)} disabled={!!f}>🗑</button></td>
           </tr>))}</tbody>
       </table></div> : !f && <p className="muted" style={{ margin: 0 }}>Belum ada ulangan susulan.</p>}
     </div>
