@@ -1848,13 +1848,13 @@ function BeritaAcara({ s, j, r, peserta, namaMapel, jamKe, hadir }) {
   return (
     <div className="page ba">
       <Kop s={s} />
-      <p className="judul-cetak">BERITA ACARA PELAKSANAAN</p>
+      <p className="judul-cetak">BERITA ACARA PELAKSANAAN{j.Peserta ? ' ULANGAN SUSULAN' : ''}</p>
       <p className="judul-cetak" style={{ fontSize: '11pt' }}>{s.nama_ujian}</p>
       <p className="sub-cetak">TAHUN PELAJARAN {s.tahun_pelajaran}</p>
 
       <p style={{ textAlign: 'justify', lineHeight: 1.6 }}>
         Pada hari ini <b>{tgl ? HARI[tgl.getDay()] : '........'}</b> tanggal <b>{tgl ? kapital(terbilang(tgl.getDate())) : '........'}</b> bulan <b>{tgl ? BULAN[tgl.getMonth()] : '........'}</b> tahun <b>{tgl ? kapital(terbilang(tgl.getFullYear())) : '........'}</b>,
-        di <b>{s.nama_sekolah}</b> telah diselenggarakan {s.nama_ujian ? kapital(String(s.nama_ujian).toLowerCase()) : 'Ulangan Semester'} untuk
+        di <b>{s.nama_sekolah}</b> telah diselenggarakan {(() => { const n = s.nama_ujian ? kapital(String(s.nama_ujian).toLowerCase()) : 'Ulangan Semester'; return !j.Peserta ? n : /^Ulangan /.test(n) ? n.replace(/^Ulangan /, 'Ulangan Susulan ') : 'Ulangan Susulan ' + n; })()} untuk
         mata pelajaran <b>{namaMapel}</b> kelas <b>{ROMAWI[j.Tingkat] || j.Tingkat}</b>, dimulai pukul <b>{j.JamMulai}</b> sampai dengan pukul <b>{j.JamSelesai}</b> WITA.
       </p>
 
@@ -1954,7 +1954,7 @@ function DaftarHadirPage({ awal = 'hadir' }) {
         <React.Fragment key={i}>
         {jenis !== 'ba' && <div className="page">
           <Kop s={s} />
-          <p className="judul-cetak">DAFTAR HADIR PESERTA</p>
+          <p className="judul-cetak">DAFTAR HADIR PESERTA{j.Peserta ? ' ULANGAN SUSULAN' : ''}</p>
           <p className="sub-cetak">{s.nama_ujian} TAHUN PELAJARAN {s.tahun_pelajaran}</p>
           <table className="info-cetak"><tbody>
             <tr><td>Hari / Tanggal</td><td>: {fmtTanggal(j.Tanggal)}</td><td style={{ paddingLeft: '12mm' }}>Ruang</td><td>: {r.Nama}</td></tr>
