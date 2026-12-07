@@ -889,6 +889,7 @@ function JadwalPage() {
 
   const ke = jamKe(slots);
 
+  if (view === 'cetakRem') return <CetakSusulan remedial sus={sus.filter(isRem)} mapel={mapel} st={st} onBack={() => setView('edit')} />;
   if (view === 'cetakSus') return <CetakSusulan sus={sus.filter(x => !isRem(x))} mapel={mapel} st={st} setSt={setSt} onBack={() => setView('edit')} />;
   if (view === 'cetak') {
     const tanggal = [...new Set(slots.map(s => s.Tanggal))];
@@ -1006,34 +1007,37 @@ function JadwalPage() {
         })}
       </div>
       {masalah.length > 0 && <div className="card" style={{ marginTop: 16 }}><b>Periksa:</b><ul style={{ margin: '6px 0 0' }}>{masalah.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
-      <SusulanCard sus={sus.filter(x => !isRem(x))} nRem={sus.filter(isRem).length} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} onCetak={() => setView('cetakSus')} />
+      <SusulanCard sus={sus.filter(x => !isRem(x))} nRem={sus.filter(isRem).length} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} onCetak={() => setView('cetakSus')} onCetakRem={() => setView('cetakRem')} />
     </>
   );
 }
 
 /* ---------------- Ulangan susulan ---------------- */
-function CetakSusulan({ sus, mapel, st, setSt, onBack }) {
+function CetakSusulan({ sus, mapel, st, setSt, onBack, remedial, siswaList, ttd }) {
   const { notify } = useContext(Ctx);
-  const [siswa, setSiswa] = useState(null);
-  useEffect(() => { api('getTable', { name: 'Siswa' }).then(r => setSiswa(r.rows)).catch(e => notify(e.message, 'err')); }, []);
+  const [siswa, setSiswa] = useState(siswaList || null);
+  const [tglLokal, setTglLokal] = useState('');
+  useEffect(() => { if (!siswaList) api('getTable', { name: 'Siswa' }).then(r => setSiswa(r.rows)).catch(e => notify(e.message, 'err')); }, []);
   if (!siswa) return <div className="card muted">Memuat…</div>;
   const nm = Object.fromEntries(siswa.map(x => [x.NoPeserta, x]));
   const mp = Object.fromEntries(mapel.map(m => [m.Kode, m]));
   const rows = [...sus].sort((a, b) => (a.Tanggal + a.JamMulai + a.Tingkat).localeCompare(b.Tanggal + b.JamMulai + b.Tingkat));
-  const tglTtd = st.tgl_ttd_susulan || '';
+  const simpanTgl = !remedial && setSt;
+  const tglTtd = simpanTgl ? (st.tgl_ttd_susulan || '') : tglLokal;
+  const kata = remedial ? 'remedial' : 'susulan';
   return (
     <>
       <div className="card no-print row">
         <button className="btn" onClick={onBack}>← Kembali</button>
         <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Tanggal tanda tangan
           <input type="date" value={tglTtd} style={{ width: 160, marginTop: 0 }}
-            onChange={e => { const v = e.target.value; setSt({ ...st, tgl_ttd_susulan: v }); api('saveSettings', { settings: { tgl_ttd_susulan: v } }).catch(err => notify(err.message, 'err')); }} />
+            onChange={e => { const v = e.target.value; if (!simpanTgl) return setTglLokal(v); setSt({ ...st, tgl_ttd_susulan: v }); api('saveSettings', { settings: { tgl_ttd_susulan: v } }).catch(err => notify(err.message, 'err')); }} />
         </label>
-        <button className="btn primary" onClick={() => window.print()} disabled={!rows.length}>🖨 Cetak jadwal susulan</button>
+        <button className="btn primary" onClick={() => window.print()} disabled={!rows.length}>🖨 Cetak jadwal {kata}</button>
       </div>
-      {!rows.length ? <div className="card">Belum ada ulangan susulan.</div> : <div className="page">
+      {!rows.length ? <div className="card">Belum ada jadwal {kata}.</div> : <div className="page">
         <Kop s={st} />
-        <p className="judul-cetak">JADWAL ULANGAN SUSULAN</p>
+        <p className="judul-cetak">{remedial ? 'JADWAL REMEDIAL' : 'JADWAL ULANGAN SUSULAN'}</p>
         <p className="sub-cetak">{st.nama_ujian} TAHUN PELAJARAN {st.tahun_pelajaran}</p>
         <table className="dh">
           <thead><tr><th style={{ width: '8mm' }}>No</th><th style={{ width: '34mm' }}>Hari / Tanggal</th><th style={{ width: '24mm' }}>Waktu</th><th style={{ width: '34mm' }}>Mata Pelajaran</th><th style={{ width: '11mm' }}>Kelas</th><th style={{ width: '22mm' }}>Ruang</th><th>Peserta</th></tr></thead>
@@ -1044,7 +1048,7 @@ function CetakSusulan({ sus, mapel, st, setSt, onBack }) {
                 <td style={{ textAlign: 'center' }}>{i + 1}</td>
                 <td>{fmtTanggal(j.Tanggal)}</td>
                 <td style={{ textAlign: 'center' }}>{j.JamMulai} – {j.JamSelesai}<div style={{ fontSize: '8pt' }}>({j.Durasi} menit)</div></td>
-                <td>{(mp[j.KodeMapel] || {}).Nama || j.KodeMapel}</td>
+                <td>{(mp[j.KodeMapel] || {}).Nama || j.KodeMapel}{remedial && j.Soal ? <div style={{ fontSize: '8pt' }}>({String(j.Soal).split(/[\s,;]+/).filter(Boolean).length} soal)</div> : null}</td>
                 <td style={{ textAlign: 'center' }}>{ROMAWI[j.Tingkat] || j.Tingkat}</td>
                 <td>{j.Ruang || '–'}</td>
                 <td style={{ fontSize: '9pt' }}>{ps.map((x, k) => <div key={x.NoPeserta}>{k + 1}. {x.Nama} <span style={{ color: '#555' }}>({x.NoPeserta})</span></div>)}</td>
@@ -1052,14 +1056,15 @@ function CetakSusulan({ sus, mapel, st, setSt, onBack }) {
             );
           })}</tbody>
         </table>
-        <p style={{ fontSize: '9pt' }}>Waktu dalam WITA. Peserta hadir 15 menit sebelum ulangan dimulai, membawa kartu peserta, dan login memakai username & password yang sama seperti ulangan utama.</p>
-        <div className="dh-foot"><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Ketua Panitia {st.nama_ujian ? kapital(String(st.nama_ujian).toLowerCase().replace(/\s+(ganjil|genap)$/, '')) : 'Ulangan Semester'},<div className="sp" /><b><u>{st.ketua_panitia || '.......................................'}</u></b><br />NIP. {st.nip_ketua_panitia || '-'}</div></div>
+        <p style={{ fontSize: '9pt' }}>Waktu dalam WITA. Peserta hadir 15 menit sebelum {remedial ? 'remedial' : 'ulangan'} dimulai, membawa kartu peserta, dan login memakai username & password yang sama seperti ulangan utama.{remedial ? ' Remedial dikerjakan di aplikasi ulangan; mapel bertanda "(remedial)".' : ''}</p>
+        {ttd ? <div className="dh-foot"><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />{ttd.jabatan},<div className="sp" /><b><u>{ttd.nama || '.......................................'}</u></b><br />NIP. {ttd.nip || '-'}</div></div> :
+        <div className="dh-foot"><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Ketua Panitia {st.nama_ujian ? kapital(String(st.nama_ujian).toLowerCase().replace(/\s+(ganjil|genap)$/, '')) : 'Ulangan Semester'},<div className="sp" /><b><u>{st.ketua_panitia || '.......................................'}</u></b><br />NIP. {st.nip_ketua_panitia || '-'}</div></div>}
       </div>}
     </>
   );
 }
 
-function SusulanCard({ sus, nRem, mapel, ruang, dirty, onChange, onCetak }) {
+function SusulanCard({ sus, nRem, mapel, ruang, dirty, onChange, onCetak, onCetakRem }) {
   const { notify } = useContext(Ctx);
   const [f, setF] = useState(null);
   const [calon, setCalon] = useState(null);
@@ -1143,7 +1148,7 @@ function SusulanCard({ sus, nRem, mapel, ruang, dirty, onChange, onCetak }) {
             <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => edit(j)} disabled={!!f}>✏ Edit</button> <button className="btn sm danger" onClick={() => hapus(j)} disabled={!!f}>🗑</button></td>
           </tr>))}</tbody>
       </table></div> : !f && <p className="muted" style={{ margin: 0 }}>Belum ada ulangan susulan.</p>}
-      {nRem > 0 && <p className="hint" style={{ marginBottom: 0 }}>Ada {nRem} jadwal remedial yang dibuat guru. Jadwal remedial dikelola di Nilai & Koreksi → (mapel) → 🔁 Soal remedial.</p>}
+      {nRem > 0 && <div className="row" style={{ marginTop: 8 }}><span className="hint">Ada {nRem} jadwal remedial yang dibuat guru. Jadwal remedial dikelola di Nilai & Koreksi → (mapel) → 🔁 Soal remedial.</span><button className="btn sm" onClick={onCetakRem}>🖨 Cetak jadwal remedial</button></div>}
     </div>
   );
 }
@@ -2520,6 +2525,9 @@ function SoalRemedial({ d, analisis }) {
       <tr><td>Kelas</td><td>: {kelas}</td><td style={{ paddingLeft: '12mm' }}>Jumlah soal</td><td>: {urut.length} soal</td></tr>
     </tbody></table>
   </>;
+  const [cetakJ, setCetakJ] = useState(null);
+  if (cetakJ) return <CetakSusulan remedial sus={cetakJ} mapel={[{ Kode: d.mapel.kode, Nama: d.mapel.nama, Tingkat: d.mapel.tingkat }]} st={st} onBack={() => setCetakJ(null)}
+    siswaList={d.siswa.map(x => ({ NoPeserta: x.no, Nama: x.nama }))} ttd={{ jabatan: 'Guru Mata Pelajaran', nama: d.mapel.guru, nip: d.mapel.nip }} />;
   const Ttd = () => <div className="dh-foot" style={{ marginTop: '6mm' }}><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Guru Mata Pelajaran,<div className="sp" /><b><u>{d.mapel.guru || '.......................................'}</u></b><br />NIP. {d.mapel.nip || '-'}</div></div>;
   return (
     <>
@@ -2571,7 +2579,7 @@ function SoalRemedial({ d, analisis }) {
         </div>
       </div>
 
-      <RemedialCBT d={d} soalPilih={urut.map(b => b.s.no)} remSiswa={rem.map(x => x.no)} kkm={K} />
+      <RemedialCBT d={d} soalPilih={urut.map(b => b.s.no)} remSiswa={rem.map(x => x.no)} kkm={K} onCetak={setCetakJ} />
 
       {urut.length > 0 && cetak.naskah && <div className="page">
         <Kepala judul="SOAL REMEDIAL" />
@@ -2610,7 +2618,7 @@ function SoalRemedial({ d, analisis }) {
 }
 
 /* ---------------- Remedial lewat aplikasi (CBT) — guru pengampu & admin ---------------- */
-function RemedialCBT({ d, soalPilih, remSiswa, kkm }) {
+function RemedialCBT({ d, soalPilih, remSiswa, kkm, onCetak }) {
   const { notify } = useContext(Ctx);
   const [h, setH] = useState(null);
   const [f, setF] = useState(null);
@@ -2661,6 +2669,7 @@ function RemedialCBT({ d, soalPilih, remSiswa, kkm }) {
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h3 style={{ margin: 0 }}>📡 Remedial lewat aplikasi (CBT)</h3>
         {!f && <div className="row">
+          {h.jadwal.length > 0 && <button className="btn" onClick={() => onCetak(h.jadwal.map(j => ({ ID: j.ID, Tanggal: j.Tanggal, JamMulai: j.JamMulai, JamSelesai: j.JamSelesai, Durasi: j.Durasi, Ruang: j.Ruang, KodeMapel: d.mapel.kode, Tingkat: d.mapel.tingkat, Jenis: 'REMEDIAL', Soal: j.soal.join(', '), Peserta: j.peserta.map(p => p.no).join(', ') })))}>🖨 Cetak jadwal remedial</button>}
           {h.jadwal.some(j => j.peserta.some(p => p.key)) && <button className="btn" onClick={unduh}>⬇ Unduh nilai remedial</button>}
           <button className="btn primary" disabled={!soalPilih.length} onClick={baru}>＋ Jadwalkan remedial</button>
         </div>}
