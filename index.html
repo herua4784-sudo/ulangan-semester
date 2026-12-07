@@ -3275,7 +3275,7 @@ function RaporNilaiDetail({ kode, onBack }) {
       <div className="card" style={{ padding: 0 }}>
         <div className="tablewrap" style={{ border: 0, maxHeight: '70vh' }}>
           <table className="data">
-            <thead><tr><th>No</th><th>Nama</th><th title="Nilai ulangan semester dari aplikasi">Ulangan</th><th>Pengetahuan</th><th>Pred</th><th>Keterampilan</th><th>Pred</th><th>Spiritual (1–4)</th><th>Sosial (1–4)</th></tr></thead>
+            <thead><tr><th>No</th><th>Nama</th><th title="Nilai ulangan semester dari aplikasi (termasuk susulan). Jika ikut remedial: nilai akhir setelah remedial">Ulangan</th><th>Pengetahuan</th><th>Pred</th><th>Keterampilan</th><th>Pred</th><th>Spiritual (1–4)</th><th>Sosial (1–4)</th></tr></thead>
             <tbody>
               {rows.map((r, i) => {
                 const pp = predOf(r.P, b), pk = predOf(r.K, b);
@@ -3284,7 +3284,7 @@ function RaporNilaiDetail({ kode, onBack }) {
                   <tr key={r.Key}>
                     <td>{i + 1}</td>
                     <td style={{ minWidth: 200 }}>{r.Nama}<div className="hint">{r.NISN}</div></td>
-                    <td className="muted">{r.PAS ? fmtR(r.PAS.nilai) + (r.PAS.lengkap ? '' : '*') : '–'}</td>
+                    <td className="muted">{r.PAS ? fmtR(r.PAS.nilai) + (r.PAS.lengkap ? '' : '*') : '–'}{r.PAS && r.PAS.rem != null && <div className="hint" style={{ whiteSpace: 'nowrap' }}>ulangan {r.PAS.awal == null ? '–' : fmtR(r.PAS.awal)} · rem. {fmtR(r.PAS.rem)}</div>}</td>
                     <td style={{ width: 90 }}><input inputMode="decimal" value={r.P} disabled={ro} onChange={e => set(i, 'P', e.target.value)} style={bawah(r.P) ? { borderColor: '#dc2626', color: '#dc2626' } : null} /></td>
                     <td><b>{pp}</b></td>
                     <td style={{ width: 90 }}><input inputMode="decimal" value={r.K} disabled={ro} onChange={e => set(i, 'K', e.target.value)} style={bawah(r.K) ? { borderColor: '#dc2626', color: '#dc2626' } : null} /></td>
