@@ -279,6 +279,8 @@ function fmtTanggal(iso, withDay = true) {
   const d = new Date(+m[1], +m[2] - 1, +m[3]);
   return (withDay ? HARI[d.getDay()] + ', ' : '') + d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear();
 }
+const isRem = j => String((j && j.Jenis) || '').toUpperCase() === 'REMEDIAL';
+const jenisKhusus = j => !j.Peserta ? '' : isRem(j) ? 'Remedial' : 'Susulan';
 function driveImg(url) {
   url = String(url || '').trim();
   if (!url) return '';
@@ -887,7 +889,7 @@ function JadwalPage() {
 
   const ke = jamKe(slots);
 
-  if (view === 'cetakSus') return <CetakSusulan sus={sus} mapel={mapel} st={st} setSt={setSt} onBack={() => setView('edit')} />;
+  if (view === 'cetakSus') return <CetakSusulan sus={sus.filter(x => !isRem(x))} mapel={mapel} st={st} setSt={setSt} onBack={() => setView('edit')} />;
   if (view === 'cetak') {
     const tanggal = [...new Set(slots.map(s => s.Tanggal))];
     return (
@@ -1004,7 +1006,7 @@ function JadwalPage() {
         })}
       </div>
       {masalah.length > 0 && <div className="card" style={{ marginTop: 16 }}><b>Periksa:</b><ul style={{ margin: '6px 0 0' }}>{masalah.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
-      <SusulanCard sus={sus} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} onCetak={() => setView('cetakSus')} />
+      <SusulanCard sus={sus.filter(x => !isRem(x))} nRem={sus.filter(isRem).length} mapel={mapel} ruang={ruangList} dirty={dirty} onChange={load} onCetak={() => setView('cetakSus')} />
     </>
   );
 }
@@ -1057,7 +1059,7 @@ function CetakSusulan({ sus, mapel, st, setSt, onBack }) {
   );
 }
 
-function SusulanCard({ sus, mapel, ruang, dirty, onChange, onCetak }) {
+function SusulanCard({ sus, nRem, mapel, ruang, dirty, onChange, onCetak }) {
   const { notify } = useContext(Ctx);
   const [f, setF] = useState(null);
   const [calon, setCalon] = useState(null);
@@ -1141,6 +1143,7 @@ function SusulanCard({ sus, mapel, ruang, dirty, onChange, onCetak }) {
             <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => edit(j)} disabled={!!f}>✏ Edit</button> <button className="btn sm danger" onClick={() => hapus(j)} disabled={!!f}>🗑</button></td>
           </tr>))}</tbody>
       </table></div> : !f && <p className="muted" style={{ margin: 0 }}>Belum ada ulangan susulan.</p>}
+      {nRem > 0 && <p className="hint" style={{ marginBottom: 0 }}>Ada {nRem} jadwal remedial yang dibuat guru. Jadwal remedial dikelola di Nilai & Koreksi → (mapel) → 🔁 Soal remedial.</p>}
     </div>
   );
 }
@@ -1848,13 +1851,13 @@ function BeritaAcara({ s, j, r, peserta, namaMapel, jamKe, hadir }) {
   return (
     <div className="page ba">
       <Kop s={s} />
-      <p className="judul-cetak">BERITA ACARA PELAKSANAAN{j.Peserta ? ' ULANGAN SUSULAN' : ''}</p>
+      <p className="judul-cetak">BERITA ACARA PELAKSANAAN{j.Peserta ? (isRem(j) ? ' REMEDIAL' : ' ULANGAN SUSULAN') : ''}</p>
       <p className="judul-cetak" style={{ fontSize: '11pt' }}>{s.nama_ujian}</p>
       <p className="sub-cetak">TAHUN PELAJARAN {s.tahun_pelajaran}</p>
 
       <p style={{ textAlign: 'justify', lineHeight: 1.6 }}>
         Pada hari ini <b>{tgl ? HARI[tgl.getDay()] : '........'}</b> tanggal <b>{tgl ? kapital(terbilang(tgl.getDate())) : '........'}</b> bulan <b>{tgl ? BULAN[tgl.getMonth()] : '........'}</b> tahun <b>{tgl ? kapital(terbilang(tgl.getFullYear())) : '........'}</b>,
-        di <b>{s.nama_sekolah}</b> telah diselenggarakan {(() => { const n = s.nama_ujian ? kapital(String(s.nama_ujian).toLowerCase()) : 'Ulangan Semester'; return !j.Peserta ? n : /^Ulangan /.test(n) ? n.replace(/^Ulangan /, 'Ulangan Susulan ') : 'Ulangan Susulan ' + n; })()} untuk
+        di <b>{s.nama_sekolah}</b> telah diselenggarakan {(() => { const n = s.nama_ujian ? kapital(String(s.nama_ujian).toLowerCase()) : 'Ulangan Semester'; return !j.Peserta ? n : isRem(j) ? 'Remedial ' + n : /^Ulangan /.test(n) ? n.replace(/^Ulangan /, 'Ulangan Susulan ') : 'Ulangan Susulan ' + n; })()} untuk
         mata pelajaran <b>{namaMapel}</b> kelas <b>{ROMAWI[j.Tingkat] || j.Tingkat}</b>, dimulai pukul <b>{j.JamMulai}</b> sampai dengan pukul <b>{j.JamSelesai}</b> WITA.
       </p>
 
@@ -1916,7 +1919,7 @@ function DaftarHadirPage({ awal = 'hadir' }) {
   jadwal.filter(j => j.Peserta).forEach(j => {
     const daftar = j.Peserta.split(/[\s,;]+/).filter(Boolean);
     const peserta = d.siswa.filter(x => daftar.includes(x.NoPeserta)).sort((a, b) => a.NoPeserta.localeCompare(b.NoPeserta));
-    if (peserta.length) lembar.push({ j, r: { Kode: 'ZZ', Nama: (j.Ruang || '……………') + ' (Susulan)' }, peserta });
+    if (peserta.length) lembar.push({ j, r: { Kode: 'ZZ', Nama: (j.Ruang || '……………') + ' (' + jenisKhusus(j) + ')' }, peserta });
   });
   jadwal.filter(j => !j.Peserta).forEach(j => ruang.forEach(r => {
     const peserta = d.siswa.filter(x => x.Tingkat === j.Tingkat && x.Ruang === r.Kode && String(x.Sesi) === String(j.Sesi))
@@ -1954,12 +1957,12 @@ function DaftarHadirPage({ awal = 'hadir' }) {
         <React.Fragment key={i}>
         {jenis !== 'ba' && <div className="page">
           <Kop s={s} />
-          <p className="judul-cetak">DAFTAR HADIR PESERTA{j.Peserta ? ' ULANGAN SUSULAN' : ''}</p>
+          <p className="judul-cetak">DAFTAR HADIR PESERTA{j.Peserta ? (isRem(j) ? ' REMEDIAL' : ' ULANGAN SUSULAN') : ''}</p>
           <p className="sub-cetak">{s.nama_ujian} TAHUN PELAJARAN {s.tahun_pelajaran}</p>
           <table className="info-cetak"><tbody>
             <tr><td>Hari / Tanggal</td><td>: {fmtTanggal(j.Tanggal)}</td><td style={{ paddingLeft: '12mm' }}>Ruang</td><td>: {r.Nama}</td></tr>
             <tr><td>Mata Pelajaran</td><td>: <b>{mapel[j.KodeMapel] || j.KodeMapel}</b></td><td style={{ paddingLeft: '12mm' }}>Sesi</td><td>: {j.Sesi}</td></tr>
-            <tr><td>Kelas</td><td>: {ROMAWI[j.Tingkat] || j.Tingkat}</td><td style={{ paddingLeft: '12mm' }}>Waktu</td><td>: {j.Peserta ? 'Susulan' : 'Jam ke-' + ke({ Tanggal: j.Tanggal, JamMulai: j.JamMulai })}, {j.JamMulai} – {j.JamSelesai} WITA</td></tr>
+            <tr><td>Kelas</td><td>: {ROMAWI[j.Tingkat] || j.Tingkat}</td><td style={{ paddingLeft: '12mm' }}>Waktu</td><td>: {j.Peserta ? jenisKhusus(j) : 'Jam ke-' + ke({ Tanggal: j.Tanggal, JamMulai: j.JamMulai })}, {j.JamMulai} – {j.JamSelesai} WITA</td></tr>
           </tbody></table>
           <table className="dh">
             <thead>
@@ -1999,7 +2002,7 @@ function DaftarHadirPage({ awal = 'hadir' }) {
             </div>
           </div>
         </div>}
-        {jenis !== 'hadir' && <BeritaAcara s={s} j={j} r={r} peserta={peserta} namaMapel={mapel[j.KodeMapel] || j.KodeMapel} jamKe={j.Peserta ? 'Susulan' : ke({ Tanggal: j.Tanggal, JamMulai: j.JamMulai })} hadir={d.kehadiran && d.kehadiran[j.ID] ? d.kehadiran[j.ID] : null} />}
+        {jenis !== 'hadir' && <BeritaAcara s={s} j={j} r={r} peserta={peserta} namaMapel={mapel[j.KodeMapel] || j.KodeMapel} jamKe={j.Peserta ? jenisKhusus(j) : ke({ Tanggal: j.Tanggal, JamMulai: j.JamMulai })} hadir={d.kehadiran && d.kehadiran[j.ID] ? d.kehadiran[j.ID] : null} />}
         </React.Fragment>
       ))}
     </>
@@ -2352,7 +2355,7 @@ function NilaiDetail({ kode, isAdmin, onBack }) {
 
   return (
     <>
-      <div className="card">
+      <div className="card no-print">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <div className="row">
             <button className="btn" onClick={() => { if (dirty && !confirm('Ada koreksi belum disimpan. Tetap kembali?')) return; onBack(); }}>← Daftar mapel</button>
@@ -2371,6 +2374,7 @@ function NilaiDetail({ kode, isAdmin, onBack }) {
           {uraian.length > 0 && <button className={'btn ' + (tab === 'koreksi' ? 'primary' : '')} onClick={() => setTab('koreksi')}>✏ Koreksi uraian</button>}
           <button className={'btn ' + (tab === 'rekap' ? 'primary' : '')} onClick={() => setTab('rekap')}>📋 Rekap nilai</button>
           <button className={'btn ' + (tab === 'analisis' ? 'primary' : '')} onClick={() => setTab('analisis')}>📈 Analisis soal</button>
+          <button className={'btn ' + (tab === 'remedial' ? 'primary' : '')} onClick={() => setTab('remedial')}>🔁 Soal remedial</button>
         </div>
       </div>
 
@@ -2438,6 +2442,8 @@ function NilaiDetail({ kode, isAdmin, onBack }) {
         </div>
       )}
 
+      {tab === 'remedial' && <SoalRemedial d={d} analisis={analisis} />}
+
       {tab === 'analisis' && (
         <div className="card" style={{ padding: 0 }}>
           <div className="tablewrap" style={{ border: 0, maxHeight: '65vh' }}>
@@ -2463,6 +2469,288 @@ function NilaiDetail({ kode, isAdmin, onBack }) {
         </div>
       )}
     </>
+  );
+}
+
+/* ---------------- Soal remedial dari analisis butir ---------------- */
+function SoalRemedial({ d, analisis }) {
+  const [st, setSt] = useState({});
+  useEffect(() => { api('getSettings').then(setSt).catch(() => { }); }, []);
+  const simpanKey = 'rem_' + d.mapel.kode;
+  const awal = (() => { try { return JSON.parse(localStorage.getItem(simpanKey) || 'null'); } catch (e) { return null; } })();
+  const [kkm, setKkm] = useState(awal && awal.kkm != null ? awal.kkm : d.mapel.kkm);
+  const [batas, setBatas] = useState(awal && awal.batas != null ? awal.batas : 70);
+  const [pilih, setPilih] = useState(awal && awal.pilih ? awal.pilih : null);
+  const [cetak, setCetak] = useState({ naskah: true, kunci: true, siswa: true, acak: false });
+  const [tglTtd, setTglTtd] = useState('');
+  const K = Number(kkm) || 0, B = Number(batas) || 0;
+  const ikut = d.siswa.filter(x => x.hasil);
+  const rem = ikut.filter(x => x.hasil.nilai < K);
+  const benarOleh = (x, s) => s.jenis === 'URAIAN'
+    ? (x.uraian[s.no] != null && x.uraian[s.no] !== '' ? Number(x.uraian[s.no]) / s.skor >= 0.5 : null)
+    : !!(x.hasil && x.hasil.benar[s.no]);
+  const baris = analisis.map(({ s, p }) => {
+    const salahRem = rem.filter(x => benarOleh(x, s) === false);
+    const pRem = rem.length ? (rem.length - salahRem.length) / rem.length * 100 : null;
+    const usul = (p != null && p < B) || (pRem != null && pRem < 50);
+    return { s, p, pRem, salahRem, usul };
+  });
+  const usulan = baris.filter(b => b.usul).map(b => b.s.no);
+  const dipilih = pilih || usulan;
+  useEffect(() => { try { localStorage.setItem(simpanKey, JSON.stringify({ kkm, batas, pilih })); } catch (e) { } }, [kkm, batas, pilih]);
+  const toggle = no => setPilih(dipilih.includes(no) ? dipilih.filter(n => n !== no) : [...dipilih, no]);
+  const terpilih = baris.filter(b => dipilih.includes(b.s.no));
+  const urut = cetak.acak ? [...terpilih].sort((a, b) => (hash_(a.s.no + d.mapel.kode) - hash_(b.s.no + d.mapel.kode))) : terpilih;
+  const totalSkor = urut.reduce((a, b) => a + Number(b.s.skor || 1), 0);
+  const kat = p => p == null ? ['–', 'b-abu'] : p >= 70 ? ['Mudah', 'b-hijau'] : p >= 30 ? ['Sedang', 'b-biru'] : ['Sukar', 'b-merah'];
+  const unduh = () => {
+    const rows = urut.map((b, i) => ({ No: i + 1, Jenis: b.s.jenis, Pertanyaan: b.s.q, Gambar: b.s.img || '', Audio: b.s.audio || '', A: b.s.A || '', B: b.s.B || '', C: b.s.C || '', D: b.s.D || '', E: b.s.E || '', Kunci: b.s.kunci || '', Skor: b.s.skor, 'No. Asal': b.s.no }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 60 }, { wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 6 }, { wch: 8 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Soal');
+    XLSX.writeFile(wb, `Soal_Remedial_${d.mapel.nama.replace(/[^\w]+/g, '_')}_Kelas_${d.mapel.tingkat}.xlsx`);
+  };
+  const kelas = ROMAWI[d.mapel.tingkat] || d.mapel.tingkat;
+  const Kepala = ({ judul }) => <>
+    <Kop s={st} />
+    <p className="judul-cetak">{judul}</p>
+    <p className="sub-cetak">{st.nama_ujian} TAHUN PELAJARAN {st.tahun_pelajaran}</p>
+    <table className="info-cetak"><tbody>
+      <tr><td>Mata Pelajaran</td><td>: <b>{d.mapel.nama}</b></td><td style={{ paddingLeft: '12mm' }}>KKM</td><td>: {K}</td></tr>
+      <tr><td>Kelas</td><td>: {kelas}</td><td style={{ paddingLeft: '12mm' }}>Jumlah soal</td><td>: {urut.length} soal</td></tr>
+    </tbody></table>
+  </>;
+  const Ttd = () => <div className="dh-foot" style={{ marginTop: '6mm' }}><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Guru Mata Pelajaran,<div className="sp" /><b><u>{d.mapel.guru || '.......................................'}</u></b><br />NIP. {d.mapel.nip || '-'}</div></div>;
+  return (
+    <>
+      <div className="card no-print">
+        <h3 style={{ marginTop: 0 }}>🔁 Menentukan soal remedial dari analisis soal</h3>
+        <div className="row">
+          <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>KKM<input type="number" value={kkm} onChange={e => setKkm(e.target.value)} style={{ width: 75, marginTop: 0 }} /></label>
+          <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Soal dianggap belum tuntas jika siswa benar &lt;<input type="number" value={batas} onChange={e => setBatas(e.target.value)} style={{ width: 75, marginTop: 0 }} />%</label>
+          <button className="btn" onClick={() => setPilih(null)}>↺ Pilih ulang otomatis</button>
+        </div>
+        <p className="hint" style={{ marginBottom: 0 }}>
+          <b>{rem.length}</b> dari {ikut.length} siswa di bawah KKM. Usulan otomatis (✓) = soal yang dijawab benar oleh kurang dari <b>{B}%</b> siswa sekelas
+          (materi belum tuntas), <i>atau</i> yang salah dijawab oleh lebih dari separuh siswa remedial. Centang/hapus centang untuk menyesuaikan.
+          Uraian dihitung "benar" bila skornya ≥ 50% skor maksimal.
+        </p>
+      </div>
+      <div className="card no-print" style={{ padding: 0 }}>
+        <div className="tablewrap" style={{ border: 0, maxHeight: '55vh' }}>
+          <table className="data">
+            <thead><tr><th>Pakai</th><th>No</th><th>Jenis</th><th style={{ width: '40%' }}>Soal</th><th>Kesulitan (kelas)</th><th>Benar oleh siswa remedial</th><th>Siswa remedial yang salah</th></tr></thead>
+            <tbody>{baris.map(b => {
+              const [kt, kc] = kat(b.p);
+              const on = dipilih.includes(b.s.no);
+              return (
+                <tr key={b.s.no} style={{ background: on ? '#f0fdf4' : undefined, cursor: 'pointer' }} onClick={() => toggle(b.s.no)}>
+                  <td><input type="checkbox" style={{ width: 'auto' }} checked={on} readOnly /> {b.usul && <span className="hint" title="usulan otomatis">usul</span>}</td>
+                  <td>{b.s.no}</td><td><span className="badge b-biru">{b.s.jenis}</span></td>
+                  <td style={{ fontSize: 12.5 }}>{String(b.s.q).slice(0, 120)}{String(b.s.q).length > 120 ? '…' : ''}</td>
+                  <td><span className={'badge ' + kc}>{kt}</span> <span className="hint">{fmtN(b.p)}%</span></td>
+                  <td>{b.pRem == null ? '–' : fmtN(b.pRem) + '%'}</td>
+                  <td className="hint">{b.salahRem.length} siswa</td>
+                </tr>);
+            })}</tbody>
+          </table>
+        </div>
+      </div>
+      <div className="card no-print">
+        <div className="row">
+          <b>{urut.length} soal dipilih</b><span className="muted">· total skor {totalSkor}</span>
+          <label style={{ margin: 0, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={cetak.naskah} onChange={e => setCetak({ ...cetak, naskah: e.target.checked })} /> Naskah soal</label>
+          <label style={{ margin: 0, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={cetak.kunci} onChange={e => setCetak({ ...cetak, kunci: e.target.checked })} /> Kunci & analisis (untuk guru)</label>
+          <label style={{ margin: 0, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={cetak.siswa} onChange={e => setCetak({ ...cetak, siswa: e.target.checked })} /> Soal yang perlu diulang per siswa</label>
+          <label style={{ margin: 0, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={cetak.acak} onChange={e => setCetak({ ...cetak, acak: e.target.checked })} /> Acak urutan soal</label>
+          <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Tgl. tanda tangan<input type="date" value={tglTtd} onChange={e => setTglTtd(e.target.value)} style={{ width: 160, marginTop: 0 }} /></label>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn primary" disabled={!urut.length} onClick={() => window.print()}>🖨 Cetak</button>
+          <button className="btn" disabled={!urut.length} onClick={unduh}>⬇ Unduh soal remedial (Excel, format template soal)</button>
+        </div>
+      </div>
+
+      <RemedialCBT d={d} soalPilih={urut.map(b => b.s.no)} remSiswa={rem.map(x => x.no)} kkm={K} />
+
+      {urut.length > 0 && cetak.naskah && <div className="page">
+        <Kepala judul="SOAL REMEDIAL" />
+        <table className="info-cetak" style={{ marginBottom: '3mm' }}><tbody><tr><td>Nama</td><td>: .............................................................</td><td style={{ paddingLeft: '12mm' }}>No. Peserta</td><td>: ....................</td></tr></tbody></table>
+        <div style={{ fontSize: '10.5pt' }}>{urut.map((b, i) => <SoalCetak key={b.s.no} s={b.s} no={i + 1} />)}</div>
+      </div>}
+
+      {urut.length > 0 && cetak.kunci && <div className="page">
+        <Kepala judul="KUNCI JAWABAN & ANALISIS SOAL REMEDIAL" />
+        <table className="dh">
+          <thead><tr><th style={{ width: '9mm' }}>No</th><th style={{ width: '14mm' }}>No. Asal</th><th style={{ width: '14mm' }}>Jenis</th><th>Kunci / Pedoman</th><th style={{ width: '10mm' }}>Skor</th><th style={{ width: '20mm' }}>Benar (kelas)</th><th style={{ width: '22mm' }}>Benar (siswa remedial)</th></tr></thead>
+          <tbody>{urut.map((b, i) => <tr key={b.s.no}>
+            <td style={{ textAlign: 'center' }}>{i + 1}</td><td style={{ textAlign: 'center' }}>{b.s.no}</td><td style={{ textAlign: 'center' }}>{b.s.jenis}</td>
+            <td style={{ fontSize: '9pt', whiteSpace: 'pre-wrap' }}>{b.s.jenis === 'BS' ? (String(b.s.kunci).toUpperCase().startsWith('B') ? 'Benar' : 'Salah') : (b.s.kunci || '-')}</td>
+            <td style={{ textAlign: 'center' }}>{b.s.skor}</td><td style={{ textAlign: 'center' }}>{fmtN(b.p)}%</td><td style={{ textAlign: 'center' }}>{b.pRem == null ? '–' : fmtN(b.pRem) + '%'}</td>
+          </tr>)}</tbody>
+        </table>
+        <p style={{ fontSize: '9pt' }}>Dasar pemilihan: soal dengan persentase benar &lt; {B}% di kelas (materi belum tuntas) atau salah dijawab lebih dari separuh siswa remedial. Total skor {totalSkor}; nilai = skor diperoleh ÷ {totalSkor} × 100.</p>
+        <Ttd />
+      </div>}
+
+      {urut.length > 0 && cetak.siswa && rem.length > 0 && <div className="page">
+        <Kepala judul="DAFTAR SISWA REMEDIAL & SOAL YANG PERLU DIULANG" />
+        <table className="dh">
+          <thead><tr><th style={{ width: '8mm' }}>No</th><th style={{ width: '20mm' }}>No. Peserta</th><th style={{ width: '55mm' }}>Nama Siswa</th><th style={{ width: '14mm' }}>Nilai</th><th>Nomor soal remedial yang dikerjakan salah di ulangan</th><th style={{ width: '16mm' }}>Nilai Rem.</th></tr></thead>
+          <tbody>{rem.map((x, i) => {
+            const salah = urut.map((b, k) => benarOleh(x, b.s) === false ? k + 1 : null).filter(v => v != null);
+            return <tr key={x.no}><td style={{ textAlign: 'center' }}>{i + 1}</td><td style={{ textAlign: 'center' }}>{x.no}</td><td>{x.nama}</td><td style={{ textAlign: 'center' }}>{fmtN(x.hasil.nilai)}{x.hasil.belum ? '*' : ''}</td><td style={{ fontSize: '9pt' }}>{salah.length ? salah.join(', ') + ` (${salah.length} soal)` : '–'}</td><td></td></tr>;
+          })}</tbody>
+        </table>
+        <p style={{ fontSize: '9pt' }}>Nomor soal mengikuti urutan pada naskah soal remedial. Guru dapat meminta siswa mengerjakan semua soal, atau hanya nomor yang salah.{rem.some(x => x.hasil.belum) ? ' * Nilai sementara (uraian belum selesai dikoreksi).' : ''}</p>
+        <Ttd />
+      </div>}
+    </>
+  );
+}
+
+/* ---------------- Remedial lewat aplikasi (CBT) — guru pengampu & admin ---------------- */
+function RemedialCBT({ d, soalPilih, remSiswa, kkm }) {
+  const { notify } = useContext(Ctx);
+  const [h, setH] = useState(null);
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState({});
+  const kode = d.mapel.kode;
+  const load = () => api('remedialHasil', { kodeMapel: kode }, { fresh: true }).then(setH).catch(e => notify(e.message, 'err'));
+  useEffect(() => { load(); }, [kode]);
+  if (!h) return <div className="card no-print muted">Memuat jadwal remedial…</div>;
+  const nama = Object.fromEntries(d.siswa.map(x => [x.no, x]));
+  const soalNo = d.soal.map(s => String(s.no));
+  const baru = () => setF({ tanggal: '', jamMulai: '', jamSelesai: '', durasi: '', ruang: '', peserta: [...remSiswa], soal: soalPilih.map(String) });
+  const ubah = j => setF({ id: j.ID, tanggal: j.Tanggal, jamMulai: j.JamMulai, jamSelesai: j.JamSelesai, durasi: j.Durasi, ruang: j.Ruang || '', peserta: j.peserta.map(p => p.no), soal: j.soal, mulai: j.peserta.filter(p => p.key).map(p => p.no) });
+  const tog = (k, v) => setF(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(n => n !== v) : [...x[k], v] }));
+  const simpan = async () => {
+    setBusy(true);
+    try {
+      await api(f.id ? 'ubahRemedial' : 'buatRemedial', { id: f.id, opsi: { ...f, kodeMapel: kode } }, { maxTry: 1 });
+      notify(f.id ? '✓ Jadwal remedial diperbarui' : '✓ Jadwal remedial dibuat'); setF(null); load();
+    } catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const hapus = async j => {
+    if (!confirm('Hapus jadwal remedial ' + fmtTanggal(j.Tanggal) + ' ' + j.JamMulai + '?')) return;
+    try { await api('hapusRemedial', { id: j.ID }); notify('Jadwal remedial dihapus'); load(); } catch (e) { notify(e.message, 'err'); }
+  };
+  const akhir = p => p.nilai == null ? p.nilaiAwal : Math.max(p.nilaiAwal == null ? 0 : p.nilaiAwal, Math.min(p.nilai, kkm));
+  const uraianSoal = j => h.soal.filter(s => j.soal.includes(s.no));
+  const simpanKor = async () => {
+    const by = {};
+    Object.keys(edit).forEach(k => { const [key, no] = k.split('§'); (by[key] = by[key] || {})[no] = edit[k]; });
+    setBusy(true);
+    try { await api('simpanKoreksi', { kodeMapel: kode + '~R', items: Object.keys(by).map(key => ({ key, skor: by[key] })) }); notify('Koreksi remedial tersimpan'); setEdit({}); load(); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const unduh = () => {
+    const rows = [];
+    h.jadwal.forEach(j => j.peserta.forEach(p => rows.push({ 'Tanggal remedial': j.Tanggal, 'No. Peserta': p.no, Nama: p.nama, 'Nilai ulangan': p.nilaiAwal, 'Nilai remedial': p.nilai, 'Nilai akhir': akhir(p), Status: p.status, Keterangan: p.belum ? 'Uraian belum dikoreksi' : '' })));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{ wch: 14 }, { wch: 12 }, { wch: 30 }, { wch: 12 }, { wch: 13 }, { wch: 11 }, { wch: 12 }, { wch: 22 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Remedial');
+    XLSX.writeFile(wb, `Nilai_Remedial_${d.mapel.nama.replace(/[^\w]+/g, '_')}_Kelas_${d.mapel.tingkat}.xlsx`);
+  };
+  const menitAuto = f && menit(f.jamMulai, f.jamSelesai) > 0 ? String(menit(f.jamMulai, f.jamSelesai)) : '';
+  return (
+    <div className="card no-print">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0 }}>📡 Remedial lewat aplikasi (CBT)</h3>
+        {!f && <div className="row">
+          {h.jadwal.some(j => j.peserta.some(p => p.key)) && <button className="btn" onClick={unduh}>⬇ Unduh nilai remedial</button>}
+          <button className="btn primary" disabled={!soalPilih.length} onClick={baru}>＋ Jadwalkan remedial</button>
+        </div>}
+      </div>
+      <p className="hint">Siswa yang dipilih mengerjakan <b>soal-soal yang dicentang di atas</b> lewat aplikasi siswa, memakai token dan Monitoring seperti biasa. Nilai remedial disimpan <b>terpisah</b>, jadi nilai ulangan aslinya tidak berubah. Nilai akhir = nilai ulangan atau nilai remedial, diambil yang lebih tinggi, dengan nilai remedial paling tinggi sama dengan KKM ({kkm}).</p>
+      {f && <div style={{ border: '1px solid #93c5fd', background: '#f8fbff', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>{f.id ? '✏ Ubah jadwal remedial' : '＋ Jadwal remedial baru'}</div>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label style={{ margin: 0 }}>Tanggal<input type="date" value={f.tanggal} onChange={e => setF({ ...f, tanggal: e.target.value })} style={{ width: 160 }} /></label>
+          <label style={{ margin: 0 }}>Mulai<input type="time" value={f.jamMulai} onChange={e => setF({ ...f, jamMulai: e.target.value })} style={{ width: 110 }} /></label>
+          <label style={{ margin: 0 }}>Selesai<input type="time" value={f.jamSelesai} onChange={e => setF({ ...f, jamSelesai: e.target.value })} style={{ width: 110 }} /></label>
+          <label style={{ margin: 0 }}>Durasi (menit)<input type="number" min="1" value={f.durasi} placeholder={menitAuto} onChange={e => setF({ ...f, durasi: e.target.value })} style={{ width: 110 }} /></label>
+          <label style={{ margin: 0 }}>Ruang<input value={f.ruang} onChange={e => setF({ ...f, ruang: e.target.value })} placeholder="mis. Lab Komputer" style={{ width: 170 }} /></label>
+        </div>
+        <p className="hint" style={{ margin: '10px 0 4px' }}><b>Soal</b> ({f.soal.length} dipilih){f.mulai && f.mulai.length ? ' · tidak bisa diubah karena sudah ada yang mengerjakan' : ''}:</p>
+        <div className="row" style={{ gap: 4 }}>{soalNo.map(n => <label key={n} style={{ margin: 0, display: 'flex', gap: 3, alignItems: 'center', fontWeight: 400, border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 6px', background: f.soal.includes(n) ? '#dcfce7' : '#fff' }}>
+          <input type="checkbox" style={{ width: 'auto' }} disabled={!!(f.mulai && f.mulai.length)} checked={f.soal.includes(n)} onChange={() => tog('soal', n)} />{n}</label>)}</div>
+        <p className="hint" style={{ margin: '10px 0 4px' }}><b>Siswa</b> ({f.peserta.length} dipilih). Siswa di bawah KKM sudah tercentang otomatis.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', gap: 3, maxHeight: 260, overflow: 'auto' }}>
+          {d.siswa.map(x => {
+            const kunci = f.mulai && f.mulai.includes(x.no);
+            return <label key={x.no} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, fontWeight: 400 }}>
+              <input type="checkbox" style={{ width: 'auto' }} disabled={kunci} checked={f.peserta.includes(x.no)} onChange={() => tog('peserta', x.no)} />
+              <span>{x.nama} <span className="hint" style={{ color: x.hasil && x.hasil.nilai < kkm ? 'var(--merah)' : undefined }}>· {x.hasil ? fmtN(x.hasil.nilai) : 'tidak ikut'}{kunci ? ' · sudah mengerjakan' : ''}</span></span>
+            </label>;
+          })}
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn primary" disabled={busy || !f.peserta.length || !f.soal.length} onClick={simpan}>{busy ? 'Menyimpan…' : '💾 Simpan jadwal remedial'}</button>
+          <button className="btn" onClick={() => setF(null)}>Batal</button>
+        </div>
+      </div>}
+      {!h.jadwal.length && !f && <p className="muted" style={{ margin: 0 }}>Belum ada jadwal remedial untuk mapel ini.</p>}
+      {h.jadwal.map(j => {
+        const us = uraianSoal(j);
+        return (
+          <div key={j.ID} style={{ border: '1px solid #e2e8f0', borderRadius: 8, marginTop: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', padding: '8px 10px', background: '#f8fafc', borderRadius: '8px 8px 0 0' }}>
+              <span><b>{fmtTanggal(j.Tanggal)}</b> · {j.JamMulai}–{j.JamSelesai} ({j.Durasi} menit){j.Ruang ? ' · ' + j.Ruang : ''} · {j.soal.length} soal (no. {j.soal.join(', ')}) · {j.peserta.length} siswa</span>
+              <span style={{ whiteSpace: 'nowrap' }}><button className="btn sm" disabled={!!f} onClick={() => ubah(j)}>✏ Edit</button> <button className="btn sm danger" disabled={!!f} onClick={() => hapus(j)}>🗑</button></span>
+            </div>
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="data">
+                <thead><tr><th>No. Peserta</th><th>Nama</th><th>Status</th><th>Nilai ulangan</th>{us.map(s => <th key={s.no} title={s.q}>Uraian {s.no} (0–{s.skor})</th>)}<th>Nilai remedial</th><th>Nilai akhir</th></tr></thead>
+                <tbody>{j.peserta.map(p => (
+                  <tr key={p.no}>
+                    <td style={{ fontFamily: 'monospace' }}>{p.no}</td><td>{p.nama}</td>
+                    <td>{p.status === 'SELESAI' ? <span className="badge b-hijau">Selesai</span> : p.key ? <span className="badge b-biru">{p.status}</span> : <span className="badge b-abu">Belum</span>}</td>
+                    <td>{fmtN(p.nilaiAwal)}</td>
+                    {us.map(s => {
+                      const k = p.key + '§' + s.no;
+                      const v = edit[k] != null ? edit[k] : (p.koreksi[s.no] != null ? String(p.koreksi[s.no]).replace('.', ',') : '');
+                      return <td key={s.no} title={p.jawabUraian[s.no] || '(tidak dijawab)'}>
+                        {p.key ? <><input value={v} inputMode="decimal" style={{ width: 60, background: edit[k] != null ? '#fef9c3' : undefined }} onChange={e => setEdit({ ...edit, [k]: e.target.value })} />
+                          <div className="hint" style={{ maxWidth: 220, whiteSpace: 'pre-wrap' }}>{(p.jawabUraian[s.no] || '(tidak dijawab)').slice(0, 160)}</div></> : '–'}
+                      </td>;
+                    })}
+                    <td><b>{fmtN(p.nilai)}</b>{p.belum ? <span className="hint"> *</span> : ''}</td>
+                    <td><b style={{ color: akhir(p) != null && akhir(p) >= kkm ? 'var(--hijau)' : 'var(--merah)' }}>{fmtN(akhir(p))}</b></td>
+                  </tr>))}
+                </tbody>
+              </table>
+            </div>
+            {us.length > 0 && <div className="row" style={{ padding: 8, justifyContent: 'flex-end' }}>
+              <span className="hint">* uraian belum dikoreksi</span>
+              <button className="btn sm primary" disabled={busy || !Object.keys(edit).some(k => j.peserta.some(p => p.key && k.startsWith(p.key + '§')))} onClick={simpanKor}>💾 Simpan koreksi uraian</button>
+            </div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function hash_(t) { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; }
+
+function SoalCetak({ s, no }) {
+  const opsi = ['A', 'B', 'C', 'D', 'E'].filter(k => s[k]);
+  return (
+    <div style={{ display: 'flex', gap: '3mm', marginBottom: '4mm', breakInside: 'avoid' }}>
+      <div style={{ minWidth: '7mm' }}>{no}.</div>
+      <div style={{ flex: 1 }}>
+        <div style={{ whiteSpace: 'pre-wrap' }}>{s.q}{s.jenis === 'PGK' && <i> (jawaban benar lebih dari satu)</i>} <span style={{ fontSize: '8.5pt' }}>[skor {s.skor}]</span></div>
+        {s.img && <img src={driveImg(s.img)} alt="" style={{ maxHeight: '45mm', maxWidth: '100%', margin: '2mm 0' }} />}
+        {(s.jenis === 'PG' || s.jenis === 'PGK') && <div style={{ marginTop: '1mm' }}>{opsi.map(k => <div key={k} style={{ display: 'flex', gap: '2mm' }}><span>{s.jenis === 'PGK' ? '☐' : ''} {k}.</span><span style={{ whiteSpace: 'pre-wrap' }}>{s[k]}</span></div>)}</div>}
+        {s.jenis === 'BS' && <div style={{ marginTop: '1mm' }}>☐ Benar &nbsp;&nbsp;&nbsp; ☐ Salah</div>}
+        {s.jenis === 'ISIAN' && <div style={{ marginTop: '2mm' }}>Jawab: ..............................................................................</div>}
+        {s.jenis === 'URAIAN' && <div style={{ marginTop: '2mm' }}>{[0, 1, 2, 3, 4].map(i => <div key={i} style={{ borderBottom: '1px dotted #555', height: '7mm' }} />)}</div>}
+      </div>
+    </div>
   );
 }
 
