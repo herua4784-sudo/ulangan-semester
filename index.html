@@ -3563,6 +3563,37 @@ function TanggalRapor({ c, kelas, onSaved }) {
   );
 }
 
+function EkskulKelas({ w, ro, onSaved, dirty }) {
+  const { notify } = useContext(Ctx);
+  const [buka, setBuka] = useState(false);
+  const [t, setT] = useState('');
+  const [busy, setBusy] = useState(false);
+  const simpan = async teks => {
+    setBusy(true);
+    try { onSaved(await api('raporSimpanEkskul', { kelas: w.kelas, teks })); notify(teks ? '✓ Daftar ekstrakurikuler kelas disimpan' : 'Daftar ekstrakurikuler kembali mengikuti admin'); setBuka(false); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  return (
+    <div style={{ marginTop: 10, padding: '8px 10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+      {!buka ? <div className="row" style={{ gap: 8 }}>
+        <b>🏅 Daftar ekstrakurikuler</b>
+        <span className="hint" style={{ flex: 1 }}>{w.ekskul.join(', ') || '(kosong)'}{!w.ekskulKelas ? ' · dari pengaturan admin' : ' · khusus kelas ini'}</span>
+        {!ro && <button className="btn sm" onClick={() => { setT(w.ekskul.join(', ')); setBuka(true); }}>✏ Edit daftar</button>}
+      </div> : <>
+        <label style={{ margin: 0 }}><b>Daftar ekstrakurikuler kelas {ROMAWI[w.kelas] || w.kelas}</b> (pisahkan koma)
+          <textarea rows="2" value={t} onChange={e => setT(e.target.value)} placeholder="mis. Kegiatan Kepramukaan, Futsal, Paskibra, Rohis" style={{ width: '100%', marginTop: 4 }} /></label>
+        <div className="row" style={{ marginTop: 6 }}>
+          <button className="btn sm primary" disabled={busy || !t.trim()} onClick={() => simpan(t)}>💾 Simpan daftar</button>
+          {w.ekskulKelas && <button className="btn sm" disabled={busy} onClick={() => simpan('')}>↺ Ikut daftar admin</button>}
+          <button className="btn sm" onClick={() => setBuka(false)}>Batal</button>
+          <span className="hint">Berlaku untuk kelas ini saja. Daftar admin: {w.ekskulUmum || '(kosong)'}</span>
+        </div>
+      </>}
+    </div>
+  );
+}
+
 function WaliIsian({ w, onSaved }) {
   const { notify } = useContext(Ctx);
   const [rows, setRows] = useState(() => w.siswa.map(s => ({ ...s, Ekskul: [0, 1, 2].map(i => ({ n: '', v: '', k: '', ...(s.Ekskul[i] || {}) })) })));
@@ -3628,6 +3659,7 @@ function WaliIsian({ w, onSaved }) {
             {!ro && <button className="btn primary" onClick={simpan} disabled={busy}>{busy ? 'Menyimpan…' : '💾 Simpan'}{dirty ? ' *' : ''}</button>}
           </div>
         </div>
+        <EkskulKelas w={w} ro={ro} onSaved={x => { onSaved(x); }} dirty={dirty} />
         <p className="hint" style={{ marginBottom: 0 }}>Nilai ekskul 0–100 (predikat & keterangan otomatis, mis. 80 → B "Siswa Aktif dalam Berbagai Kegiatan …") atau langsung huruf A/B/C/D. <b>Ketidakhadiran</b> (Sakit, Izin, Tanpa Keterangan) diisi jumlah hari, di kolom biru setelah nama; bisa juga lewat ⬇ Excel → isi → ⬆ Upload Excel. {genap ? 'Kenaikan kelas tercetak di rapor semester genap.' : 'Kolom kenaikan muncul saat Semester diatur "Genap".'}</p>
       </div>
       <div className="card" style={{ padding: 0 }}>
