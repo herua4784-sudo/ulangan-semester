@@ -2526,6 +2526,8 @@ function SoalRemedial({ d, analisis }) {
     </tbody></table>
   </>;
   const [cetakJ, setCetakJ] = useState(null);
+  const [cetakN, setCetakN] = useState(null);
+  if (cetakN) return <CetakNilaiRemedial d={d} st={st} kkm={K} rows={cetakN} onBack={() => setCetakN(null)} />;
   if (cetakJ) return <CetakSusulan remedial sus={cetakJ} mapel={[{ Kode: d.mapel.kode, Nama: d.mapel.nama, Tingkat: d.mapel.tingkat }]} st={st} onBack={() => setCetakJ(null)}
     siswaList={d.siswa.map(x => ({ NoPeserta: x.no, Nama: x.nama }))} ttd={{ jabatan: 'Guru Mata Pelajaran', nama: d.mapel.guru, nip: d.mapel.nip }} />;
   const Ttd = () => <div className="dh-foot" style={{ marginTop: '6mm' }}><div /><div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tglTtd ? fmtTanggal(tglTtd, false) : '......................'}<br />Guru Mata Pelajaran,<div className="sp" /><b><u>{d.mapel.guru || '.......................................'}</u></b><br />NIP. {d.mapel.nip || '-'}</div></div>;
@@ -2579,7 +2581,7 @@ function SoalRemedial({ d, analisis }) {
         </div>
       </div>
 
-      <RemedialCBT d={d} soalPilih={urut.map(b => b.s.no)} remSiswa={rem.map(x => x.no)} kkm={K} onCetak={setCetakJ} />
+      <RemedialCBT d={d} soalPilih={urut.map(b => b.s.no)} remSiswa={rem.map(x => x.no)} kkm={K} onCetak={setCetakJ} onCetakNilai={setCetakN} />
 
       {urut.length > 0 && cetak.naskah && <div className="page">
         <Kepala judul="SOAL REMEDIAL" />
@@ -2618,7 +2620,7 @@ function SoalRemedial({ d, analisis }) {
 }
 
 /* ---------------- Remedial lewat aplikasi (CBT) — guru pengampu & admin ---------------- */
-function RemedialCBT({ d, soalPilih, remSiswa, kkm, onCetak }) {
+function RemedialCBT({ d, soalPilih, remSiswa, kkm, onCetak, onCetakNilai }) {
   const { notify } = useContext(Ctx);
   const [h, setH] = useState(null);
   const [f, setF] = useState(null);
@@ -2670,6 +2672,14 @@ function RemedialCBT({ d, soalPilih, remSiswa, kkm, onCetak }) {
         <h3 style={{ margin: 0 }}>📡 Remedial lewat aplikasi (CBT)</h3>
         {!f && <div className="row">
           {h.jadwal.length > 0 && <button className="btn" onClick={() => onCetak(h.jadwal.map(j => ({ ID: j.ID, Tanggal: j.Tanggal, JamMulai: j.JamMulai, JamSelesai: j.JamSelesai, Durasi: j.Durasi, Ruang: j.Ruang, KodeMapel: d.mapel.kode, Tingkat: d.mapel.tingkat, Jenis: 'REMEDIAL', Soal: j.soal.join(', '), Peserta: j.peserta.map(p => p.no).join(', ') })))}>🖨 Cetak jadwal remedial</button>}
+          {h.jadwal.some(j => j.peserta.some(p => p.key)) && <button className="btn" onClick={() => {
+            const by = {};
+            h.jadwal.forEach(j => j.peserta.forEach(p => {
+              const o = by[p.no];
+              if (!o || (p.nilai != null && (o.nilai == null || p.nilai > o.nilai))) by[p.no] = { ...p, tanggal: j.Tanggal };
+            }));
+            onCetakNilai(Object.values(by).sort((a, b) => a.no.localeCompare(b.no)).map(p => ({ ...p, akhir: akhir(p) })));
+          }}>🖨 Cetak nilai remedial</button>}
           {h.jadwal.some(j => j.peserta.some(p => p.key)) && <button className="btn" onClick={unduh}>⬇ Unduh nilai remedial</button>}
           <button className="btn primary" disabled={!soalPilih.length} onClick={baru}>＋ Jadwalkan remedial</button>
         </div>}
@@ -2741,6 +2751,57 @@ function RemedialCBT({ d, soalPilih, remSiswa, kkm, onCetak }) {
         );
       })}
     </div>
+  );
+}
+
+function CetakNilaiRemedial({ d, st, kkm, rows, onBack }) {
+  const [tgl, setTgl] = useState('');
+  const tuntas = rows.filter(r => r.akhir != null && r.akhir >= kkm).length;
+  const ikut = rows.filter(r => r.nilai != null).length;
+  const tglRem = [...new Set(rows.filter(r => r.nilai != null).map(r => r.tanggal))].sort();
+  return (
+    <>
+      <div className="card no-print row">
+        <button className="btn" onClick={onBack}>← Kembali</button>
+        <label style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'center' }}>Tanggal tanda tangan<input type="date" value={tgl} onChange={e => setTgl(e.target.value)} style={{ width: 160, marginTop: 0 }} /></label>
+        <button className="btn primary" onClick={() => window.print()}>🖨 Cetak nilai remedial</button>
+        {rows.some(r => r.belum) && <span className="hint" style={{ color: 'var(--merah)' }}>Ada uraian remedial yang belum dikoreksi (tanda *).</span>}
+      </div>
+      <div className="page">
+        <Kop s={st} />
+        <p className="judul-cetak">DAFTAR NILAI REMEDIAL</p>
+        <p className="sub-cetak">{st.nama_ujian} TAHUN PELAJARAN {st.tahun_pelajaran}</p>
+        <table className="info-cetak"><tbody>
+          <tr><td>Mata Pelajaran</td><td>: <b>{d.mapel.nama}</b></td><td style={{ paddingLeft: '12mm' }}>KKM</td><td>: {kkm}</td></tr>
+          <tr><td>Kelas</td><td>: {ROMAWI[d.mapel.tingkat] || d.mapel.tingkat}</td><td style={{ paddingLeft: '12mm' }}>Tanggal remedial</td><td>: {tglRem.map(t => fmtTanggal(t, false)).join(', ') || '-'}</td></tr>
+        </tbody></table>
+        <table className="dh">
+          <thead><tr><th style={{ width: '8mm' }}>No</th><th style={{ width: '20mm' }}>No. Peserta</th><th>Nama Siswa</th><th style={{ width: '18mm' }}>Nilai Ulangan</th><th style={{ width: '18mm' }}>Nilai Remedial</th><th style={{ width: '16mm' }}>Nilai Akhir</th><th style={{ width: '24mm' }}>Keterangan</th></tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <tr key={r.no}>
+              <td style={{ textAlign: 'center' }}>{i + 1}</td>
+              <td style={{ textAlign: 'center' }}>{r.no}</td>
+              <td>{r.nama}</td>
+              <td style={{ textAlign: 'center' }}>{fmtN(r.nilaiAwal)}</td>
+              <td style={{ textAlign: 'center' }}>{r.nilai == null ? '–' : fmtN(r.nilai) + (r.belum ? '*' : '')}</td>
+              <td style={{ textAlign: 'center' }}><b>{fmtN(r.akhir)}</b></td>
+              <td style={{ textAlign: 'center', fontSize: '9pt' }}>{r.nilai == null ? 'Tidak ikut remedial' : r.akhir >= kkm ? 'Tuntas' : 'Belum tuntas'}</td>
+            </tr>))}
+          </tbody>
+        </table>
+        <table className="info-cetak" style={{ marginTop: '3mm' }}><tbody>
+          <tr><td>Jumlah siswa remedial</td><td>: {rows.length} orang</td></tr>
+          <tr><td>Mengikuti remedial</td><td>: {ikut} orang</td></tr>
+          <tr><td>Tuntas setelah remedial</td><td>: <b>{tuntas}</b> orang</td></tr>
+          <tr><td>Belum tuntas</td><td>: {rows.length - tuntas} orang</td></tr>
+        </tbody></table>
+        <p style={{ fontSize: '8.5pt' }}>Nilai akhir = nilai tertinggi antara nilai ulangan dan nilai remedial; nilai remedial paling tinggi sama dengan KKM ({kkm}).{rows.some(r => r.belum) ? ' * Uraian belum selesai dikoreksi.' : ''}</p>
+        <div className="dh-foot" style={{ marginTop: '6mm' }}>
+          <div style={{ textAlign: 'center', minWidth: '65mm' }}>Mengetahui,<br />Kepala Sekolah,<div className="sp" /><b><u>{st.kepala_sekolah}</u></b><br />NIP. {st.nip_kepsek || '-'}</div>
+          <div style={{ textAlign: 'center', minWidth: '65mm' }}>{st.kota}, {tgl ? fmtTanggal(tgl, false) : '......................'}<br />Guru Mata Pelajaran,<div className="sp" /><b><u>{d.mapel.guru || '.......................................'}</u></b><br />NIP. {d.mapel.nip || '-'}</div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -3467,6 +3528,7 @@ function RaporWaliPage({ user }) {
           {[['wali', '🏅 Ekskul, Absen & Kenaikan'], ['iden', '🪪 Identitas Siswa'], ['leger', '📋 Leger & Ranking'], ['cetak', '🖨 Cetak Rapor']].map(([k, l]) =>
             <button key={k} className={'btn ' + (tab === k ? 'primary' : '')} onClick={() => { setTab(k); if (k === 'leger' || k === 'cetak') reloadCetak(); }}>{l}</button>)}
         </div>}
+        {c && <TanggalRapor c={c} kelas={kelas} onSaved={reloadCetak} />}
         {c && mapelKosong.length > 0 && <div className="hint" style={{ marginTop: 10, color: '#b45309' }}>⚠ {kosong} nilai belum diisi guru: {mapelKosong.map(m => m.Nama).join(', ')}. Rapor tetap bisa dicetak, kolomnya kosong.</div>}
       </div>
       {!kelas && <div className="card muted">Pilih kelas.</div>}
@@ -3475,6 +3537,29 @@ function RaporWaliPage({ user }) {
       {kelas && tab === 'leger' && (c ? <Leger c={c} /> : <div className="card muted">Memuat…</div>)}
       {kelas && tab === 'cetak' && (c ? <CetakRapor c={c} /> : <div className="card muted">Memuat…</div>)}
     </>
+  );
+}
+
+function TanggalRapor({ c, kelas, onSaved }) {
+  const { notify } = useContext(Ctx);
+  const [v, setV] = useState(c.sekolah.tglKelas || c.sekolah.tglUmum || '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setV(c.sekolah.tglKelas || c.sekolah.tglUmum || ''); }, [c.sekolah.tglKelas, c.sekolah.tglUmum]);
+  const asal = c.sekolah.tglKelas || c.sekolah.tglUmum || '';
+  const simpan = async tgl => {
+    setBusy(true);
+    try { await api('raporSimpanTanggal', { kelas, tanggal: tgl }); notify(tgl ? '✓ Tanggal pembagian rapor: ' + fmtTanggal(tgl, false) : 'Tanggal rapor kembali mengikuti admin'); onSaved && onSaved(); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  return (
+    <div className="row" style={{ marginTop: 12, gap: 8, padding: '8px 10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+      <b>📅 Tanggal pembagian rapor</b>
+      <input type="date" value={v} onChange={e => setV(e.target.value)} style={{ width: 170, marginTop: 0 }} />
+      <button className="btn sm primary" disabled={busy || v === asal} onClick={() => simpan(v)}>💾 Simpan</button>
+      {c.sekolah.tglKelas && <button className="btn sm" disabled={busy} onClick={() => simpan('')} title="Hapus tanggal khusus kelas ini">↺ Ikut tanggal admin</button>}
+      <span className="hint">Tercetak di rapor: <b>{asal ? fmtTanggal(asal, false) : 'belum diisi (titik-titik)'}</b>{!c.sekolah.tglKelas && c.sekolah.tglUmum ? ' · dari pengaturan admin' : ''}</span>
+    </div>
   );
 }
 
@@ -3534,6 +3619,7 @@ function WaliIsian({ w, onSaved }) {
             <select value={massal.n} onChange={e => setMassal({ ...massal, n: e.target.value })} style={{ width: 230 }}>{ekOpts('').map(x => <option key={x} value={x}>{x || '— ekskul —'}</option>)}</select>
             <input value={massal.v} onChange={e => setMassal({ ...massal, v: e.target.value })} placeholder="nilai" style={{ width: 70 }} />
             <button className="btn sm" onClick={terapkanMassal} disabled={ro}>Terapkan</button>
+            <button className="btn sm" disabled={ro} title="Isi 0 pada kolom Sakit/Izin/Tanpa Ket. yang masih kosong" onClick={() => { setRows(r => r.map(x => ({ ...x, Sakit: x.Sakit === '' ? '0' : x.Sakit, Izin: x.Izin === '' ? '0' : x.Izin, Alpa: x.Alpa === '' ? '0' : x.Alpa }))); setDirty(true); }}>Absen kosong = 0</button>
             {genap && <button className="btn sm" disabled={ro} onClick={() => { setRows(r => r.map(x => x.Kenaikan ? x : { ...x, Kenaikan: opsiNaik[1] })); setDirty(true); }}>Kenaikan kosong = {opsiNaik[1]}</button>}
           </div>
           <div className="row">
@@ -3542,15 +3628,19 @@ function WaliIsian({ w, onSaved }) {
             {!ro && <button className="btn primary" onClick={simpan} disabled={busy}>{busy ? 'Menyimpan…' : '💾 Simpan'}{dirty ? ' *' : ''}</button>}
           </div>
         </div>
-        <p className="hint" style={{ marginBottom: 0 }}>Nilai ekskul 0–100 (predikat & keterangan otomatis, mis. 80 → B "Siswa Aktif dalam Berbagai Kegiatan …") atau langsung huruf A/B/C/D. Ketidakhadiran dalam hari. {genap ? 'Kenaikan kelas tercetak di rapor semester genap.' : 'Kolom kenaikan muncul saat Semester diatur "Genap".'}</p>
+        <p className="hint" style={{ marginBottom: 0 }}>Nilai ekskul 0–100 (predikat & keterangan otomatis, mis. 80 → B "Siswa Aktif dalam Berbagai Kegiatan …") atau langsung huruf A/B/C/D. <b>Ketidakhadiran</b> (Sakit, Izin, Tanpa Keterangan) diisi jumlah hari, di kolom biru setelah nama; bisa juga lewat ⬇ Excel → isi → ⬆ Upload Excel. {genap ? 'Kenaikan kelas tercetak di rapor semester genap.' : 'Kolom kenaikan muncul saat Semester diatur "Genap".'}</p>
       </div>
       <div className="card" style={{ padding: 0 }}>
         <div className="tablewrap" style={{ border: 0, maxHeight: '70vh' }}>
           <table className="data">
-            <thead><tr><th>No</th><th>Nama</th>{[1, 2, 3].map(i => <th key={i}>Ekskul {i} · nilai</th>)}<th>S</th><th>I</th><th>A</th>{genap && <th>Kenaikan</th>}</tr></thead>
+            <thead>
+              <tr><th rowSpan="2">No</th><th rowSpan="2">Nama</th><th colSpan="3" style={{ textAlign: 'center', background: '#eff6ff' }}>Ketidakhadiran (hari)</th><th colSpan="3" style={{ textAlign: 'center' }}>Ekstrakurikuler · nilai</th>{genap && <th rowSpan="2">Kenaikan</th>}</tr>
+              <tr><th style={{ background: '#eff6ff' }}>Sakit</th><th style={{ background: '#eff6ff' }}>Izin</th><th style={{ background: '#eff6ff' }}>Tanpa Ket.</th>{[1, 2, 3].map(i => <th key={i}>Ekskul {i}</th>)}</tr>
+            </thead>
             <tbody>{rows.map((r, i) => (
               <tr key={r.Key}>
                 <td>{i + 1}</td><td style={{ minWidth: 190 }}>{r.Nama}</td>
+                {['Sakit', 'Izin', 'Alpa'].map(f => <td key={f} style={{ minWidth: 64, background: '#f8fbff' }}><input style={{ width: 56, textAlign: 'center' }} inputMode="numeric" placeholder="0" value={r[f]} disabled={ro} onChange={e => set(i, f, e.target.value.replace(/[^0-9]/g, ''))} /></td>)}
                 {[0, 1, 2].map(k => (
                   <td key={k} style={{ minWidth: 230 }}><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                     <select value={r.Ekskul[k].n} disabled={ro} onChange={e => setE(i, k, 'n', e.target.value)}>{ekOpts(r.Ekskul[k].n).map(x => <option key={x} value={x}>{x || '–'}</option>)}</select>
@@ -3558,7 +3648,6 @@ function WaliIsian({ w, onSaved }) {
                     <b style={{ width: 14 }}>{/^[ABCD]$/i.test(r.Ekskul[k].v) ? r.Ekskul[k].v.toUpperCase() : predOf(r.Ekskul[k].v)}</b>
                   </div></td>
                 ))}
-                {['Sakit', 'Izin', 'Alpa'].map(f => <td key={f} style={{ minWidth: 52 }}><input style={{ minWidth: 44 }} inputMode="numeric" value={r[f]} disabled={ro} onChange={e => set(i, f, e.target.value)} /></td>)}
                 {genap && <td style={{ width: 120 }}><select value={r.Kenaikan} disabled={ro} onChange={e => set(i, 'Kenaikan', e.target.value)}>{opsiNaik.map(x => <option key={x} value={x}>{x || '–'}</option>)}</select></td>}
               </tr>))}
             </tbody>
