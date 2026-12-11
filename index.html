@@ -3371,7 +3371,8 @@ const RAPOR_FIELDS = [
   ['kabupaten', 'Kabupaten (baris ke-2 alamat)'], ['nss', 'NSS'], ['npsn', 'NPSN'],
   ['rapor_kkm', 'KBM bawaan (jika kolom KKM di Mapel kosong)'], ['rapor_predikat', 'Batas predikat D,C,B (mis. 55,70,85)'],
   ['rapor_peminatan', 'Sub-judul Kelompok C (mis. Peminatan Sosial)'], ['rapor_ekskul', 'Daftar ekstrakurikuler (pisahkan koma)'],
-  ['rapor_kertas', 'Kertas cetak rapor', ['F4', 'A4']]
+  ['rapor_kertas', 'Kertas cetak rapor', ['F4', 'A4']],
+  ['rapor_peringkat', 'Tampilkan peringkat di rapor', ['Tidak', 'Ya']]
 ];
 function RaporAdminPage({ go }) {
   const { notify } = useContext(Ctx);
@@ -3838,7 +3839,7 @@ function CetakRapor({ c }) {
             <label key={k} className="row" style={{ gap: 4, margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={bag[k]} onChange={e => setBag({ ...bag, [k]: e.target.checked })} />{l}</label>)}
           <button className="btn primary" onClick={() => window.print()}>🖨 Cetak</button>
         </div>
-        <p className="hint" style={{ marginBottom: 0 }}>Kertas <b>{F4 ? 'F4 (215 × 330 mm)' : 'A4'}</b> — sampul & keterangan diri tegak, pencapaian kompetensi mendatar (seperti file rapor sekolah). Ubah kertas & tanggal rapor di menu Pengaturan Rapor. Di jendela cetak pilih ukuran kertas yang sama, margin "Default", dan centang "Background graphics".</p>
+        <p className="hint" style={{ marginBottom: 0 }}>Kertas <b>{F4 ? 'F4 (215 × 330 mm)' : 'A4'}</b> — sampul & keterangan diri tegak, pencapaian kompetensi mendatar (seperti file rapor sekolah). Ukuran kertas diatur admin di Pengaturan Rapor; tanggal rapor diatur wali kelas di bagian 📅 di atas. Di jendela cetak pilih ukuran kertas yang sama, margin "Default", dan centang "Background graphics".</p>
       </div>
       <div className="rapor-cetak">
         {daftar.map(s => (
@@ -3959,6 +3960,10 @@ function RaporKompetensi({ c, s }) {
           ))}
         </tbody>
       </table>
+      {c.sekolah.peringkat && <table className="rp-t" style={{ width: 'auto', marginTop: '2mm' }}><tbody><tr>
+        <td style={{ padding: '1.5mm 4mm' }}><b>Peringkat Kelas</b></td>
+        <td className="c" style={{ padding: '1.5mm 4mm' }}>{s.leger.ranking ? <>ke-<b>{s.leger.ranking}</b> dari {c.sekolah.jmlPeringkat} siswa</> : '-'}</td>
+      </tr></tbody></table>}
 
       <div className="rp-blok">
         <div className="rp-h">C. EKSTRAKURIKULER</div>
